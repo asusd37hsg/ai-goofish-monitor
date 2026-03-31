@@ -2,6 +2,7 @@
 新架构的主应用入口
 整合所有路由和服务
 """
+
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
@@ -95,12 +96,7 @@ async def lifespan(app: FastAPI):
 
 
 # 创建 FastAPI 应用
-app = FastAPI(
-    title="闲鱼智能监控机器人",
-    description="基于AI的闲鱼商品监控系统",
-    version="2.0.0",
-    lifespan=lifespan
-)
+app = FastAPI(title="闲鱼智能监控机器人", description="基于AI的闲鱼商品监控系统", version="2.0.0", lifespan=lifespan)
 
 # 注册路由
 app.include_router(tasks.router)
@@ -116,6 +112,7 @@ app.include_router(accounts.router)
 # === Custom Extensions ===
 try:
     from extensions.loader import register_extensions
+
     register_extensions(app)
 except ImportError:
     pass
@@ -127,6 +124,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 # 挂载 Vue 3 前端构建产物
 # 注意：需要在所有 API 路由之后挂载，以避免覆盖 API 路由
 import os
+
 if os.path.exists("dist"):
     app.mount("/assets", StaticFiles(directory="dist/assets"), name="assets")
 
@@ -142,6 +140,7 @@ async def health_check():
 from fastapi import Request, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
+
 
 class LoginRequest(BaseModel):
     username: str
@@ -159,6 +158,7 @@ async def auth_status(payload: LoginRequest):
 # 主页路由 - 服务 Vue 3 SPA
 from fastapi.responses import JSONResponse
 
+
 @app.get("/")
 async def read_root(request: Request):
     """提供 Vue 3 SPA 的主页面"""
@@ -166,8 +166,7 @@ async def read_root(request: Request):
         return FileResponse("dist/index.html")
     else:
         return JSONResponse(
-            status_code=500,
-            content={"error": "前端构建产物不存在，请先运行 cd web-ui && npm run build"}
+            status_code=500, content={"error": "前端构建产物不存在，请先运行 cd web-ui && npm run build"}
         )
 
 
@@ -179,7 +178,7 @@ async def serve_spa(request: Request, full_path: str):
     这样可以支持 Vue Router 的 HTML5 History 模式
     """
     # 如果请求的是静态资源（如 favicon.ico），返回 404
-    if full_path.endswith(('.ico', '.png', '.jpg', '.jpeg', '.gif', '.svg', '.css', '.js', '.json')):
+    if full_path.endswith((".ico", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".css", ".js", ".json")):
         return JSONResponse(status_code=404, content={"error": "资源未找到"})
 
     # 其他所有路径都返回 index.html，让前端路由处理
@@ -187,8 +186,7 @@ async def serve_spa(request: Request, full_path: str):
         return FileResponse("dist/index.html")
     else:
         return JSONResponse(
-            status_code=500,
-            content={"error": "前端构建产物不存在，请先运行 cd web-ui && npm run build"}
+            status_code=500, content={"error": "前端构建产物不存在，请先运行 cd web-ui && npm run build"}
         )
 
 

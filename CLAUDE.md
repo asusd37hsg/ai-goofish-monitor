@@ -62,13 +62,22 @@ python spider_v2.py --debug-limit 3          # 调试模式，限制商品数
 python spider_v2.py --config custom.json     # 自定义配置文件
 ```
 
+## 代码格式化
+
+使用 ruff 格式化 Python 代码：
+```bash
+ruff format .                       # 格式化全部
+ruff format src/app.py              # 格式化单个文件
+ruff check --fix .                  # 自动修复 lint 问题
+```
+
 ## 测试
 
 ```bash
-pytest                              # 运行所有测试
-pytest --cov=src                    # 覆盖率报告
-pytest tests/unit/test_utils.py    # 运行单个测试文件
-pytest tests/unit/test_utils.py::test_safe_get  # 运行单个测试函数
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pytest                              # 运行所有测试
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pytest --cov=src                    # 覆盖率报告
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pytest tests/unit/test_utils.py    # 运行单个测试文件
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pytest tests/unit/test_utils.py::test_safe_get  # 运行单个测试函数
 ```
 
 测试规范：文件 `tests/**/test_*.py`，函数 `test_*`
@@ -83,6 +92,18 @@ pytest tests/unit/test_utils.py::test_safe_get  # 运行单个测试函数
 - 端口：`SERVER_PORT`
 
 任务配置 (`config.json`)：定义监控任务（关键词、价格范围、cron 表达式、AI prompt 文件等）
+
+## Git 规范
+
+- 分支命名：`feature/xxx`、`fix/xxx`
+- Commit 采用 Conventional Commits：`feat(scope): ...`、`fix(scope): ...`、`refactor(...)`、`chore(...)`、`docs(...)`
+- PR 需说明变更范围与影响模块；UI 变更提供截图；关联相关 Issue
+- Git remote 名为 `upstream`（非 `origin`）
+
+## 安全提示
+
+- 不要提交真实凭据或 cookies（如 `state.json`、`.env`）
+- Web 认证默认 `admin/admin123`，生产环境务必修改
 
 ## 数据流
 
