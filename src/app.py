@@ -113,6 +113,13 @@ app.include_router(login_state.router)
 app.include_router(websocket.router)
 app.include_router(accounts.router)
 
+# === Custom Extensions ===
+try:
+    from extensions.loader import register_extensions
+    register_extensions(app)
+except ImportError:
+    pass
+
 # 挂载静态文件
 # 旧的静态文件目录（用于截图等）
 app.mount("/static", StaticFiles(directory="static"), name="static")
