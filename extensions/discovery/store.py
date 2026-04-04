@@ -26,6 +26,25 @@ from src.infrastructure.persistence.sqlite_bootstrap import bootstrap_sqlite_sto
 from src.infrastructure.persistence.sqlite_connection import sqlite_connection
 
 
+_VALID_SORT_DIRECTIONS = {"asc", "desc"}
+_CANDIDATE_SORT_COLUMN_MAP = {
+    "created_at": "created_at",
+    "score_total": "COALESCE(score_total, 0)",
+    "price": "COALESCE(price, 0)",
+    "wants_count": "COALESCE(wants_count, 0)",
+    "view_count": "COALESCE(view_count, 0)",
+    "seller_feedback_count": "COALESCE(seller_feedback_count, 0)",
+}
+_SELLER_SORT_COLUMN_MAP = {
+    "created_at": "created_at",
+    "score_total": "COALESCE(score_total, 0)",
+    "average_candidate_score": "COALESCE(average_candidate_score, 0)",
+    "candidate_item_count": "COALESCE(candidate_item_count, 0)",
+    "virtual_item_count": "COALESCE(virtual_item_count, 0)",
+    "feedback_count": "COALESCE(feedback_count, 0)",
+}
+
+
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value is not None else None
 
@@ -78,6 +97,30 @@ def _sanitize_candidate_reason_payload(value: Any) -> dict[str, Any]:
     if isinstance(evidence, dict):
         evidence.pop("seller_specialization", None)
     return payload
+
+
+def _normalize_sort_direction(sort_order: str | None, *, default: str) -> str:
+    if sort_order is None:
+        return default.upper()
+    direction = str(sort_order).strip().lower()
+    if direction not in _VALID_SORT_DIRECTIONS:
+        raise ValueError("invalid sort_order")
+    return direction.upper()
+
+
+def _resolve_sort_column(
+    sort_by: str | None,
+    *,
+    default_key: str,
+    column_map: dict[str, str],
+) -> str:
+    if sort_by is None:
+        return column_map[default_key]
+    key = str(sort_by).strip()
+    column = column_map.get(key)
+    if column is None:
+        raise ValueError("invalid sort_by")
+    return column
 
 
 class DiscoveryStore:
@@ -295,12 +338,23 @@ class DiscoveryStore:
             ).fetchone()
         return _row_to_candidate(row) if row else None
 
+    def _build_candidate_order_clause(self, sort_by: str | None, sort_order: str | None) -> str:
+        direction = _normalize_sort_direction(sort_order, default="desc")
+        column = _resolve_sort_column(
+            sort_by,
+            default_key="created_at",
+            column_map=_CANDIDATE_SORT_COLUMN_MAP,
+        )
+        return f"{column} {direction}, id {direction}"
+
     def list_candidates(
         self,
         *,
         job_id: str | None = None,
         group_name: str | None = None,
         seller_id: str | None = None,
+        sort_by: str | None = None,
+        sort_order: str | None = None,
     ) -> list[DiscoveryCandidateItem]:
         sql = "SELECT * FROM discovery_candidates"
         clauses: list[str] = []
@@ -316,7 +370,8 @@ class DiscoveryStore:
             params.extend([seller_id, seller_id])
         if clauses:
             sql += " WHERE " + " AND ".join(clauses)
-        sql += " ORDER BY created_at DESC, id DESC"
+        order_clause = self._build_candidate_order_clause(sort_by, sort_order)
+        sql += f" ORDER BY {order_clause}"
         with self._connect() as conn:
             rows = conn.execute(sql, tuple(params)).fetchall()
         return [_row_to_candidate(row) for row in rows]
@@ -419,11 +474,27 @@ class DiscoveryStore:
             ).fetchone()
         return _row_to_seller(row) if row else None
 
+    def _build_seller_order_clause(self, sort_by: str | None, sort_order: str | None) -> str:
+        direction = _normalize_sort_direction(sort_order, default="desc")
+        resolved_sort_by = str(sort_by).strip() if sort_by is not None else "score_total"
+        column = _resolve_sort_column(
+            sort_by,
+            default_key="score_total",
+            column_map=_SELLER_SORT_COLUMN_MAP,
+        )
+        if resolved_sort_by == "score_total":
+            secondary = f", COALESCE(candidate_item_count, 0) {direction}"
+        else:
+            secondary = ""
+        return f"{column} {direction}{secondary}, id {direction}"
+
     def list_sellers(
         self,
         *,
         job_id: str | None = None,
         group_name: str | None = None,
+        sort_by: str | None = None,
+        sort_order: str | None = None,
     ) -> list[DiscoveryCandidateSeller]:
         sql = "SELECT * FROM discovery_sellers"
         clauses: list[str] = []
@@ -436,7 +507,8 @@ class DiscoveryStore:
             params.append(group_name)
         if clauses:
             sql += " WHERE " + " AND ".join(clauses)
-        sql += " ORDER BY created_at DESC, id DESC"
+        order_clause = self._build_seller_order_clause(sort_by, sort_order)
+        sql += f" ORDER BY {order_clause}"
         with self._connect() as conn:
             rows = conn.execute(sql, tuple(params)).fetchall()
         return [_row_to_seller(row) for row in rows]

@@ -298,3 +298,38 @@ export interface DiscoveryCandidateSeller {
   created_at: string;
   updated_at: string;
 }
+
+export type DiscoverySortOrder = 'asc' | 'desc'
+
+export type DiscoveryCandidateSortBy =
+  | 'created_at'
+  | 'score_total'
+  | 'price'
+  | 'wants_count'
+  | 'view_count'
+  | 'seller_feedback_count'
+
+export type DiscoverySellerSortBy =
+  | 'created_at'
+  | 'score_total'
+  | 'average_candidate_score'
+  | 'candidate_item_count'
+  | 'virtual_item_count'
+  | 'feedback_count'
+
+export interface DiscoveryCandidateListParams {
+  group_name?: string
+  sort_by?: DiscoveryCandidateSortBy
+  sort_order?: DiscoverySortOrder
+}
+
+export interface DiscoverySellerListParams {
+  group_name?: string
+  sort_by?: DiscoverySellerSortBy
+  sort_order?: DiscoverySortOrder
+}
+
+export interface DiscoverySortOption<T extends string> {
+  value: T
+  label: string
+}

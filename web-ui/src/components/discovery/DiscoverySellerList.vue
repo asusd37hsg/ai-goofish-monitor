@@ -4,12 +4,23 @@ import { useI18n } from 'vue-i18n'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import type { DiscoveryCandidateSeller, DiscoveryJob } from '@/types/discovery.d.ts'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import type {
+  DiscoveryCandidateSeller,
+  DiscoveryJob,
+  DiscoverySellerSortBy,
+  DiscoverySortOption,
+  DiscoverySortOrder,
+} from '@/types/discovery.d.ts'
 
 const props = defineProps<{
   selected_job: DiscoveryJob | null;
   sellers: DiscoveryCandidateSeller[];
   seller_groups: string[];
+  sort_by: DiscoverySellerSortBy;
+  sort_order: DiscoverySortOrder;
+  sort_options: DiscoverySortOption<DiscoverySellerSortBy>[];
+  sort_order_options: DiscoverySortOption<DiscoverySortOrder>[];
   loading?: boolean;
 }>()
 
@@ -18,20 +29,15 @@ const emit = defineEmits<{
   (e: 'delete-seller', id: number): void
   (e: 'extract-seller-keywords', id: number): void
   (e: 'clear-seller-group', group_name: string): void
+  (e: 'update:sortBy', value: DiscoverySellerSortBy): void
+  (e: 'update:sortOrder', value: DiscoverySortOrder): void
 }>()
 
 const { t } = useI18n()
 const expandedId = ref<number | null>(null)
 const editCache = reactive<Record<number, { group_name: string }>>({})
 
-const sortedSellers = computed(() => {
-  return [...props.sellers].sort((a, b) => {
-    const scoreA = a.score_total ?? -1
-    const scoreB = b.score_total ?? -1
-    if (scoreA !== scoreB) return scoreB - scoreA
-    return b.candidate_item_count - a.candidate_item_count
-  })
-})
+const sortedSellers = computed(() => props.sellers)
 
 function formatScore(value: number | null | undefined): string {
   if (value == null) return '-'
@@ -106,6 +112,41 @@ function setSellerGroupName(seller: DiscoveryCandidateSeller, value: string | nu
           </CardDescription>
         </div>
         <div v-if="selected_job" class="flex flex-wrap items-center gap-2">
+          <span class="text-sm text-slate-500">{{ t('discovery.sort.label') }}</span>
+          <Select
+            :model-value="props.sort_by"
+            @update:model-value="(value) => emit('update:sortBy', value as DiscoverySellerSortBy)"
+          >
+            <SelectTrigger class="w-[220px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem
+                v-for="option in props.sort_options"
+                :key="option.value"
+                :value="option.value"
+              >
+                {{ option.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <Select
+            :model-value="props.sort_order"
+            @update:model-value="(value) => emit('update:sortOrder', value as DiscoverySortOrder)"
+          >
+            <SelectTrigger class="w-[140px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem
+                v-for="option in props.sort_order_options"
+                :key="option.value"
+                :value="option.value"
+              >
+                {{ option.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
           <Button
             v-for="group in seller_groups"
             :key="group"

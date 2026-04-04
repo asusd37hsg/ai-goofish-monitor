@@ -69,11 +69,15 @@ import type {
   DiscoveryBlacklistScoreBehavior,
   DiscoveryBlacklistSearchBehavior,
   DiscoveryCandidateItem,
+  DiscoveryCandidateSortBy,
   DiscoveryCandidateSeller,
   DiscoveryJob,
   DiscoveryJobCreateFormPayload,
   DiscoveryPendingKeyword,
+  DiscoverySellerSortBy,
   DiscoverySeedKeywordRecord,
+  DiscoverySortOption,
+  DiscoverySortOrder,
 } from '@/types/discovery.d.ts'
 
 type KeywordTab = 'seed' | 'blacklist'
@@ -164,6 +168,50 @@ const behaviorOptions = {
 }
 
 const { activeJob, pollingError, beginPolling, clearJob } = useDiscoveryJobPolling()
+
+const candidateSortBy = ref<DiscoveryCandidateSortBy>('created_at')
+const candidateSortOrder = ref<DiscoverySortOrder>('desc')
+const sellerSortBy = ref<DiscoverySellerSortBy>('score_total')
+const sellerSortOrder = ref<DiscoverySortOrder>('desc')
+
+const candidateSortOptions = computed<DiscoverySortOption<DiscoveryCandidateSortBy>[]>(() => [
+  { value: 'created_at', label: t('discovery.candidates.sortByCreatedAt') },
+  { value: 'score_total', label: t('discovery.candidates.sortByScore') },
+  { value: 'price', label: t('discovery.candidates.sortByPrice') },
+  { value: 'wants_count', label: t('discovery.candidates.sortByWants') },
+  { value: 'view_count', label: t('discovery.candidates.sortByViews') },
+  { value: 'seller_feedback_count', label: t('discovery.candidates.sortByFeedback') },
+])
+
+const sellerSortOptions = computed<DiscoverySortOption<DiscoverySellerSortBy>[]>(() => [
+  { value: 'created_at', label: t('discovery.sellers.sortByCreatedAt') },
+  { value: 'score_total', label: t('discovery.sellers.sortByScore') },
+  { value: 'average_candidate_score', label: t('discovery.sellers.sortByAvgScore') },
+  { value: 'candidate_item_count', label: t('discovery.sellers.sortByCandidateCount') },
+  { value: 'virtual_item_count', label: t('discovery.sellers.sortByVirtualCount') },
+  { value: 'feedback_count', label: t('discovery.sellers.sortByFeedback') },
+])
+
+const sortOrderOptions = computed<DiscoverySortOption<DiscoverySortOrder>[]>(() => [
+  { value: 'desc', label: t('discovery.sort.desc') },
+  { value: 'asc', label: t('discovery.sort.asc') },
+])
+
+function updateCandidateSortBy(value: DiscoveryCandidateSortBy) {
+  candidateSortBy.value = value
+}
+
+function updateCandidateSortOrder(value: DiscoverySortOrder) {
+  candidateSortOrder.value = value
+}
+
+function updateSellerSortBy(value: DiscoverySellerSortBy) {
+  sellerSortBy.value = value
+}
+
+function updateSellerSortOrder(value: DiscoverySortOrder) {
+  sellerSortOrder.value = value
+}
 
 const selectedJob = computed(() => {
   if (!selectedJobId.value) return null
@@ -273,7 +321,11 @@ async function loadDiscoveryCandidates(jobId: string | null = selectedJobId.valu
   candidatesLoading.value = true
   try {
     const [items, groups] = await Promise.all([
-      listDiscoveryJobCandidates(jobId),
+      listDiscoveryJobCandidates(jobId, {
+        group_name: undefined,
+        sort_by: candidateSortBy.value,
+        sort_order: candidateSortOrder.value,
+      }),
       listDiscoveryCandidateGroups(jobId),
     ])
     discoveryCandidates.value = items
@@ -292,7 +344,11 @@ async function loadDiscoverySellers(jobId: string | null = selectedJobId.value) 
   sellersLoading.value = true
   try {
     const [items, groups] = await Promise.all([
-      listDiscoveryJobSellers(jobId),
+      listDiscoveryJobSellers(jobId, {
+        group_name: undefined,
+        sort_by: sellerSortBy.value,
+        sort_order: sellerSortOrder.value,
+      }),
       listDiscoverySellerGroups(jobId),
     ])
     discoverySellers.value = items
@@ -351,6 +407,18 @@ watch([seedGroupFilter, seedEnabledFilter], () => {
 
 watch([blacklistGroupFilter, blacklistEnabledFilter], () => {
   loadBlacklistKeywords().catch((error) => {
+    toast({ title: t('common.error'), description: normalizeErrorMessage(error), variant: 'destructive' })
+  })
+})
+
+watch([candidateSortBy, candidateSortOrder], () => {
+  loadDiscoveryCandidates().catch((error) => {
+    toast({ title: t('common.error'), description: normalizeErrorMessage(error), variant: 'destructive' })
+  })
+})
+
+watch([sellerSortBy, sellerSortOrder], () => {
+  loadDiscoverySellers().catch((error) => {
     toast({ title: t('common.error'), description: normalizeErrorMessage(error), variant: 'destructive' })
   })
 })
@@ -855,7 +923,13 @@ onMounted(refreshAll)
       :selected_job="selectedJob"
       :candidates="discoveryCandidates"
       :candidate_groups="candidateGroups"
+      :sort_by="candidateSortBy"
+      :sort_order="candidateSortOrder"
+      :sort_options="candidateSortOptions"
+      :sort_order_options="sortOrderOptions"
       :loading="candidatesLoading"
+      @update:sort-by="updateCandidateSortBy"
+      @update:sort-order="updateCandidateSortOrder"
       @update-candidate="onUpdateCandidate"
       @delete-candidate="onDeleteCandidate"
       @extract-candidate-keywords="onExtractCandidateKeywords"
@@ -866,7 +940,13 @@ onMounted(refreshAll)
       :selected_job="selectedJob"
       :sellers="discoverySellers"
       :seller_groups="sellerGroups"
+      :sort_by="sellerSortBy"
+      :sort_order="sellerSortOrder"
+      :sort_options="sellerSortOptions"
+      :sort_order_options="sortOrderOptions"
       :loading="sellersLoading"
+      @update:sort-by="updateSellerSortBy"
+      @update:sort-order="updateSellerSortOrder"
       @update-seller="onUpdateSeller"
       @delete-seller="onDeleteSeller"
       @extract-seller-keywords="onExtractSellerKeywords"

@@ -1,6 +1,7 @@
 import os
 import shutil
 from pathlib import Path
+from datetime import datetime, timedelta
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -356,6 +357,138 @@ def test_discovery_job_api_flow():
         sellers = client.get(f"/api/ext/discovery/jobs/{job['job_id']}/sellers")
         assert sellers.status_code == 200
         assert sellers.json() == []
+    finally:
+        cleanup_discovery_client(client)
+
+
+def test_discovery_sorting_supports_candidates_and_sellers():
+    client = build_discovery_client()
+    try:
+        seed_response = client.post(
+            "/api/ext/discovery/seed-keywords",
+            json={"keyword": "test", "group_name": "group", "enabled": True},
+        )
+        assert seed_response.status_code == 200
+
+        create_job = client.post("/api/ext/discovery/jobs", json={"name": "sort-job"})
+        assert create_job.status_code == 200
+        job = create_job.json()
+
+        from extensions.discovery.store import DiscoveryStore
+        from extensions.discovery.models import DiscoveryCandidateItem, DiscoveryCandidateSeller
+
+        store = DiscoveryStore()
+        base_time = datetime(2026, 1, 1, 12, 0, 0)
+        store.save_candidate(
+            DiscoveryCandidateItem(
+                job_id=job["job_id"],
+                group_name="group",
+                title="low price",
+                seller_id="seller-low",
+                price=10,
+                wants_count=1,
+                view_count=5,
+                seller_feedback_count=1,
+                score_total=10,
+                created_at=base_time,
+                updated_at=base_time,
+            )
+        )
+        store.save_candidate(
+            DiscoveryCandidateItem(
+                job_id=job["job_id"],
+                group_name="group",
+                title="high price",
+                seller_id="seller-high",
+                price=100,
+                wants_count=200,
+                view_count=400,
+                seller_feedback_count=20,
+                score_total=90,
+                created_at=base_time + timedelta(minutes=1),
+                updated_at=base_time + timedelta(minutes=1),
+            )
+        )
+        store.save_candidate(
+            DiscoveryCandidateItem(
+                job_id=job["job_id"],
+                group_name="group",
+                title="missing price",
+                seller_id="seller-missing",
+                price=None,
+                wants_count=None,
+                view_count=None,
+                seller_feedback_count=None,
+                score_total=None,
+                created_at=base_time + timedelta(minutes=2),
+                updated_at=base_time + timedelta(minutes=2),
+            )
+        )
+        store.save_seller(
+            DiscoveryCandidateSeller(
+                job_id=job["job_id"],
+                group_name="group",
+                seller_id="seller-range",
+                candidate_item_count=2,
+                score_total=60,
+                average_candidate_score=30,
+                virtual_item_count=1,
+                feedback_count=10,
+                created_at=base_time,
+                updated_at=base_time,
+            )
+        )
+        store.save_seller(
+            DiscoveryCandidateSeller(
+                job_id=job["job_id"],
+                group_name="group",
+                seller_id="seller-high",
+                candidate_item_count=5,
+                score_total=90,
+                average_candidate_score=60,
+                virtual_item_count=4,
+                feedback_count=50,
+                created_at=base_time + timedelta(minutes=1),
+                updated_at=base_time + timedelta(minutes=1),
+            )
+        )
+
+        res = client.get(f"/api/ext/discovery/jobs/{job['job_id']}/candidates")
+        assert res.status_code == 200
+        assert res.json()[0]["title"] == "missing price"
+
+        res = client.get(
+            f"/api/ext/discovery/jobs/{job['job_id']}/candidates",
+            params={"sort_by": "price", "sort_order": "asc"},
+        )
+        assert res.status_code == 200
+        data = res.json()
+        assert data[0]["title"] == "missing price"
+        assert data[1]["price"] == 10
+
+        res = client.get(
+            f"/api/ext/discovery/jobs/{job['job_id']}/candidates",
+            params={"sort_by": "score_total", "sort_order": "desc"},
+        )
+        assert res.status_code == 200
+        assert res.json()[0]["title"] == "high price"
+
+        res = client.get(f"/api/ext/discovery/jobs/{job['job_id']}/sellers")
+        assert res.status_code == 200
+        assert res.json()[0]["seller_id"] == "seller-high"
+
+        res = client.get(
+            f"/api/ext/discovery/jobs/{job['job_id']}/sellers",
+            params={"sort_by": "candidate_item_count", "sort_order": "desc"},
+        )
+        assert res.status_code == 200
+        sellers = res.json()
+        assert sellers[0]["seller_id"] == "seller-high"
+
+        bad = client.get(f"/api/ext/discovery/jobs/{job['job_id']}/candidates", params={"sort_by": "unknown"})
+        assert bad.status_code == 400
+        bad_order = client.get(f"/api/ext/discovery/jobs/{job['job_id']}/sellers", params={"sort_order": "sideways"})
+        assert bad_order.status_code == 400
     finally:
         cleanup_discovery_client(client)
 

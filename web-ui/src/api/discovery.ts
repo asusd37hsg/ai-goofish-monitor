@@ -18,6 +18,8 @@ import type {
   DiscoveryPendingKeywordImportPayload,
   DiscoveryPendingKeywordImportResponse,
   DiscoveryPendingKeywordUpdatePayload,
+  DiscoveryCandidateListParams,
+  DiscoverySellerListParams,
 } from '@/types/discovery.d.ts'
 
 export interface DiscoveryKeywordMutationPayload {
@@ -253,12 +255,28 @@ export async function deleteDiscoveryJob(jobId: string): Promise<void> {
   })
 }
 
-export async function listDiscoveryJobCandidates(jobId: string): Promise<DiscoveryCandidateItem[]> {
-  return await http(`/api/ext/discovery/jobs/${encodeURIComponent(jobId)}/candidates`)
+export async function listDiscoveryJobCandidates(
+  jobId: string,
+  params?: DiscoveryCandidateListParams,
+): Promise<DiscoveryCandidateItem[]> {
+  return await http(
+    `/api/ext/discovery/jobs/${encodeURIComponent(jobId)}/candidates`,
+    {
+      params: params as Record<string, string | number | boolean | undefined> | undefined,
+    },
+  )
 }
 
-export async function listDiscoveryJobSellers(jobId: string): Promise<DiscoveryCandidateSeller[]> {
-  return await http(`/api/ext/discovery/jobs/${encodeURIComponent(jobId)}/sellers`)
+export async function listDiscoveryJobSellers(
+  jobId: string,
+  params?: DiscoverySellerListParams,
+): Promise<DiscoveryCandidateSeller[]> {
+  return await http(
+    `/api/ext/discovery/jobs/${encodeURIComponent(jobId)}/sellers`,
+    {
+      params: params as Record<string, string | number | boolean | undefined> | undefined,
+    },
+  )
 }
 
 export async function updateDiscoveryCandidate(

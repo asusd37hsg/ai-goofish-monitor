@@ -5,13 +5,24 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { buildCandidateDiscoveryFilters } from '@/lib/discoveryFilters'
-import type { DiscoveryCandidateItem, DiscoveryJob } from '@/types/discovery.d.ts'
+import type {
+  DiscoveryCandidateItem,
+  DiscoveryCandidateSortBy,
+  DiscoveryJob,
+  DiscoverySortOption,
+  DiscoverySortOrder,
+} from '@/types/discovery.d.ts'
 
 const props = defineProps<{
   selected_job: DiscoveryJob | null;
   candidates: DiscoveryCandidateItem[];
   candidate_groups: string[];
+  sort_by: DiscoveryCandidateSortBy;
+  sort_order: DiscoverySortOrder;
+  sort_options: DiscoverySortOption<DiscoveryCandidateSortBy>[];
+  sort_order_options: DiscoverySortOption<DiscoverySortOrder>[];
   loading?: boolean;
 }>()
 
@@ -20,6 +31,8 @@ const emit = defineEmits<{
   (e: 'delete-candidate', id: number): void
   (e: 'extract-candidate-keywords', id: number): void
   (e: 'clear-candidate-group', group_name: string): void
+  (e: 'update:sortBy', value: DiscoveryCandidateSortBy): void
+  (e: 'update:sortOrder', value: DiscoverySortOrder): void
 }>()
 
 const { t } = useI18n()
@@ -140,6 +153,41 @@ function sellerHistorySummary(candidate: DiscoveryCandidateItem): string {
           </CardDescription>
         </div>
         <div v-if="selected_job" class="flex flex-wrap items-center gap-2">
+          <span class="text-sm text-slate-500">{{ t('discovery.sort.label') }}</span>
+          <Select
+            :model-value="props.sort_by"
+            @update:model-value="(value) => emit('update:sortBy', value as DiscoveryCandidateSortBy)"
+          >
+            <SelectTrigger class="w-[220px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem
+                v-for="option in props.sort_options"
+                :key="option.value"
+                :value="option.value"
+              >
+                {{ option.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <Select
+            :model-value="props.sort_order"
+            @update:model-value="(value) => emit('update:sortOrder', value as DiscoverySortOrder)"
+          >
+            <SelectTrigger class="w-[140px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem
+                v-for="option in props.sort_order_options"
+                :key="option.value"
+                :value="option.value"
+              >
+                {{ option.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
           <Button
             v-for="group in candidate_groups"
             :key="group"

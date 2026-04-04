@@ -521,12 +521,23 @@ async def delete_discovery_job(job_id: str):
 
 
 @router.get("/jobs/{job_id}/candidates")
-async def list_discovery_job_candidates(job_id: str, group_name: str | None = Query(default=None)):
+async def list_discovery_job_candidates(
+    job_id: str,
+    group_name: str | None = Query(default=None),
+    sort_by: str | None = Query(default=None),
+    sort_order: str | None = Query(default=None),
+):
     try:
         _job_service().get_job(job_id)
+        candidates = _store().list_candidates(
+            job_id=job_id,
+            group_name=group_name,
+            sort_by=sort_by,
+            sort_order=sort_order,
+        )
     except ValueError as exc:
         raise _translate_value_error(exc) from exc
-    return [_candidate_to_response(candidate) for candidate in _store().list_candidates(job_id=job_id, group_name=group_name)]
+    return [_candidate_to_response(candidate) for candidate in candidates]
 
 
 @router.get("/jobs/{job_id}/candidate-groups")
@@ -549,12 +560,23 @@ async def delete_discovery_job_candidate_group(job_id: str, group_name: str):
 
 
 @router.get("/jobs/{job_id}/sellers")
-async def list_discovery_job_sellers(job_id: str, group_name: str | None = Query(default=None)):
+async def list_discovery_job_sellers(
+    job_id: str,
+    group_name: str | None = Query(default=None),
+    sort_by: str | None = Query(default=None),
+    sort_order: str | None = Query(default=None),
+):
     try:
         _job_service().get_job(job_id)
+        sellers = _store().list_sellers(
+            job_id=job_id,
+            group_name=group_name,
+            sort_by=sort_by,
+            sort_order=sort_order,
+        )
     except ValueError as exc:
         raise _translate_value_error(exc) from exc
-    return [_seller_to_response(seller) for seller in _store().list_sellers(job_id=job_id, group_name=group_name)]
+    return [_seller_to_response(seller) for seller in sellers]
 
 
 @router.get("/jobs/{job_id}/seller-groups")
