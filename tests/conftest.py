@@ -1,6 +1,8 @@
 import json
 import os
 import sys
+import uuid
+import shutil
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -19,6 +21,20 @@ from src.api.routes import tasks
 from src.infrastructure.persistence.sqlite_task_repository import SqliteTaskRepository
 from src.services.task_service import TaskService
 from src.services.task_generation_service import TaskGenerationService
+
+
+_LOCAL_TMP_ROOT = repo_root / "tests" / ".tmp" / "pytest-fixtures"
+_LOCAL_TMP_ROOT.mkdir(parents=True, exist_ok=True)
+
+
+@pytest.fixture()
+def tmp_path() -> Path:
+    path = _LOCAL_TMP_ROOT / uuid.uuid4().hex
+    path.mkdir(parents=True, exist_ok=True)
+    try:
+        yield path
+    finally:
+        shutil.rmtree(path, ignore_errors=True)
 
 
 @pytest.fixture()
@@ -105,10 +121,7 @@ def api_context(tmp_path):
     config_file.write_text("[]", encoding="utf-8")
     db_path = tmp_path / "app.sqlite3"
 
-    repository = SqliteTaskRepository(
-        db_path=str(db_path),
-        legacy_config_file=None,
-    )
+    repository = SqliteTaskRepository(db_path=str(db_path))
     task_service = TaskService(repository)
     process_service = FakeProcessService()
     scheduler_service = FakeSchedulerService()

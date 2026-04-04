@@ -1,23 +1,20 @@
-import json
+import asyncio
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.api.routes import results
 from src.services.price_history_service import record_market_snapshots
+from src.services.result_storage_service import save_result_record
 
 
-def _write_jsonl(path, records):
-    with open(path, "w", encoding="utf-8") as f:
-        for record in records:
-            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+def _save_result_records(keyword: str, records: list[dict]) -> None:
+    for record in records:
+        asyncio.run(save_result_record(record, keyword))
 
 
 def test_results_filter_and_sort_for_keyword_recommendations(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    jsonl_dir = tmp_path / "jsonl"
-    jsonl_dir.mkdir(parents=True, exist_ok=True)
-    target_file = jsonl_dir / "demo_full_data.jsonl"
 
     records = [
         {
@@ -50,7 +47,7 @@ def test_results_filter_and_sort_for_keyword_recommendations(tmp_path, monkeypat
             },
         },
     ]
-    _write_jsonl(target_file, records)
+    _save_result_records("demo", records)
 
     app = FastAPI()
     app.include_router(results.router)
@@ -84,9 +81,6 @@ def test_results_filter_and_sort_for_keyword_recommendations(tmp_path, monkeypat
 
 def test_results_insights_and_export_csv(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    jsonl_dir = tmp_path / "jsonl"
-    jsonl_dir.mkdir(parents=True, exist_ok=True)
-    target_file = jsonl_dir / "demo_full_data.jsonl"
 
     records = [
         {
@@ -127,7 +121,7 @@ def test_results_insights_and_export_csv(tmp_path, monkeypatch):
             },
         },
     ]
-    _write_jsonl(target_file, records)
+    _save_result_records("demo", records)
 
     record_market_snapshots(
         keyword="demo",
@@ -200,9 +194,6 @@ def test_results_insights_and_export_csv(tmp_path, monkeypatch):
 
 def test_results_export_csv_supports_unicode_filename(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    jsonl_dir = tmp_path / "jsonl"
-    jsonl_dir.mkdir(parents=True, exist_ok=True)
-    target_file = jsonl_dir / "演示_full_data.jsonl"
 
     records = [
         {
@@ -224,7 +215,7 @@ def test_results_export_csv_supports_unicode_filename(tmp_path, monkeypatch):
             },
         }
     ]
-    _write_jsonl(target_file, records)
+    _save_result_records("演示", records)
 
     app = FastAPI()
     app.include_router(results.router)

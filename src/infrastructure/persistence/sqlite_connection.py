@@ -6,10 +6,20 @@ from __future__ import annotations
 import os
 import sqlite3
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Iterator
 
 from src.infrastructure.persistence.storage_names import DEFAULT_DATABASE_PATH
+
+try:
+    from extensions.discovery.schema import (
+        DISCOVERY_REQUIRED_COLUMNS,
+        DISCOVERY_SCHEMA_STATEMENTS,
+    )
+except Exception:
+    DISCOVERY_REQUIRED_COLUMNS = {}
+    DISCOVERY_SCHEMA_STATEMENTS = ()
 
 
 BUSY_TIMEOUT_MS = 5000
@@ -114,7 +124,7 @@ SCHEMA_STATEMENTS = (
     CREATE INDEX IF NOT EXISTS idx_snapshots_keyword_item_time
     ON price_snapshots(keyword_slug, item_id, snapshot_time DESC)
     """,
-)
+) + tuple(DISCOVERY_SCHEMA_STATEMENTS)
 
 
 def get_database_path() -> str:
@@ -131,7 +141,95 @@ def _apply_pragmas(conn: sqlite3.Connection) -> None:
     conn.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
 
 
+def _table_exists(conn: sqlite3.Connection, table_name: str) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1",
+        (table_name,),
+    ).fetchone()
+    return row is not None
+
+
+def _list_table_columns(conn: sqlite3.Connection, table_name: str) -> set[str]:
+    return {
+        str(row["name"])
+        for row in conn.execute(f"PRAGMA table_info({table_name})").fetchall()
+    }
+
+
+def _drop_table_indexes(conn: sqlite3.Connection, table_name: str) -> None:
+    for row in conn.execute(f"PRAGMA index_list({table_name})").fetchall():
+        index_name = str(row["name"])
+        if index_name.startswith("sqlite_autoindex"):
+            continue
+        conn.execute(f"DROP INDEX IF EXISTS {index_name}")
+
+
+def _has_unique_index(conn: sqlite3.Connection, table_name: str, columns: tuple[str, ...]) -> bool:
+    target = list(columns)
+    for row in conn.execute(f"PRAGMA index_list({table_name})").fetchall():
+        if int(row["unique"]) != 1:
+            continue
+        index_name = str(row["name"])
+        indexed_columns = [
+            str(info_row["name"])
+            for info_row in conn.execute(f"PRAGMA index_info({index_name})").fetchall()
+        ]
+        if indexed_columns == target:
+            return True
+    return False
+
+
+def _build_backup_table_name(conn: sqlite3.Connection, table_name: str) -> str:
+    suffix = datetime.now().strftime("%Y%m%d%H%M%S")
+    candidate = f"{table_name}__legacy_backup_{suffix}"
+    counter = 1
+    while _table_exists(conn, candidate):
+        counter += 1
+        candidate = f"{table_name}__legacy_backup_{suffix}_{counter}"
+    return candidate
+
+
+def _ensure_discovery_jobs_runtime_summary_column(conn: sqlite3.Connection) -> None:
+    table_name = "discovery_jobs"
+    if not _table_exists(conn, table_name):
+        return
+    existing_columns = _list_table_columns(conn, table_name)
+    if "runtime_summary_json" in existing_columns:
+        return
+    conn.execute(
+        """
+        ALTER TABLE discovery_jobs
+        ADD COLUMN runtime_summary_json TEXT NOT NULL DEFAULT '{}'
+        """
+    )
+
+
+def _migrate_incompatible_discovery_tables(conn: sqlite3.Connection) -> None:
+    for table_name, required_columns in DISCOVERY_REQUIRED_COLUMNS.items():
+        if not _table_exists(conn, table_name):
+            continue
+
+        existing_columns = _list_table_columns(conn, table_name)
+        if not required_columns.issubset(existing_columns):
+            backup_table_name = _build_backup_table_name(conn, table_name)
+            _drop_table_indexes(conn, table_name)
+            conn.execute(f"ALTER TABLE {table_name} RENAME TO {backup_table_name}")
+            continue
+
+        if table_name in {"discovery_seed_keywords", "discovery_blacklist_keywords"} and not _has_unique_index(
+            conn,
+            table_name,
+            ("normalized_keyword", "group_name"),
+        ):
+            backup_table_name = _build_backup_table_name(conn, table_name)
+            _drop_table_indexes(conn, table_name)
+            conn.execute(f"ALTER TABLE {table_name} RENAME TO {backup_table_name}")
+            continue
+
+
 def init_schema(conn: sqlite3.Connection) -> None:
+    _ensure_discovery_jobs_runtime_summary_column(conn)
+    _migrate_incompatible_discovery_tables(conn)
     for statement in SCHEMA_STATEMENTS:
         conn.execute(statement)
     conn.commit()

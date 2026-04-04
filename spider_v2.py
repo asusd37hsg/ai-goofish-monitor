@@ -1,11 +1,10 @@
-import asyncio
-import sys
-import os
 import argparse
-import json
-import signal
+import asyncio
 import contextlib
+import os
 import re
+import signal
+import sys
 
 from src.config import STATE_FILE
 from src.infrastructure.persistence.sqlite_task_repository import SqliteTaskRepository
@@ -17,7 +16,7 @@ async def main():
         description="闲鱼商品监控脚本，支持多任务配置和实时AI分析。",
         epilog="""
 使用示例:
-  # 运行 config.json 中定义的所有任务
+  # 运行 SQLite 中定义的所有任务
   python spider_v2.py
 
   # 只运行名为 "Sony A7M4" 的任务 (通常由调度器调用)
@@ -29,22 +28,12 @@ async def main():
         formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--debug-limit", type=int, default=0, help="调试模式：每个任务仅处理前 N 个新商品（0 表示无限制）")
-    parser.add_argument("--config", type=str, help="指定任务配置文件路径（传入时优先读取 JSON）")
     parser.add_argument("--task-name", type=str, help="只运行指定名称的单个任务 (用于定时任务调度)")
     args = parser.parse_args()
 
-    if args.config:
-        if not os.path.exists(args.config):
-            sys.exit(f"错误: 配置文件 '{args.config}' 不存在。")
-        try:
-            with open(args.config, 'r', encoding='utf-8') as f:
-                tasks_config = json.load(f)
-        except (json.JSONDecodeError, IOError) as e:
-            sys.exit(f"错误: 读取或解析配置文件 '{args.config}' 失败: {e}")
-    else:
-        repository = SqliteTaskRepository()
-        tasks = await repository.find_all()
-        tasks_config = [task.dict() for task in tasks]
+    repository = SqliteTaskRepository()
+    tasks = await repository.find_all()
+    tasks_config = [task.model_dump() for task in tasks]
 
     def normalize_keywords(value):
         if value is None:
@@ -93,7 +82,7 @@ async def main():
 
     if not os.path.exists(STATE_FILE) and not has_bound_account(tasks_config) and not has_any_state_file():
         sys.exit(
-            f"错误: 未找到登录状态文件。请在 state/ 中添加账号或配置 account_state_file。"
+            "错误: 未找到登录状态文件。请在 state/ 中添加账号或配置 account_state_file。"
         )
 
     # 读取所有prompt文件内容（关键词模式不需要加载prompt）
@@ -118,17 +107,17 @@ async def main():
                     base_prompt = f_base.read()
                 with open(task["ai_prompt_criteria_file"], 'r', encoding='utf-8') as f_criteria:
                     criteria_text = f_criteria.read()
-                
+
                 # 动态组合成最终的Prompt
                 task['ai_prompt_text'] = base_prompt.replace("{{CRITERIA_SECTION}}", criteria_text)
-                
+
                 # 验证生成的prompt是否有效
                 if len(task['ai_prompt_text']) < 100:
                     print(f"警告: 任务 '{task['task_name']}' 生成的prompt过短 ({len(task['ai_prompt_text'])} 字符)，可能存在问题。")
                 elif "{{CRITERIA_SECTION}}" in task['ai_prompt_text']:
                     print(f"警告: 任务 '{task['task_name']}' 的prompt中仍包含占位符，替换可能失败。")
                 else:
-                    print(f"✅ 任务 '{task['task_name']}' 的prompt生成成功，长度: {len(task['ai_prompt_text'])} 字符")
+                    print(f"[OK] 任务 '{task['task_name']}' 的prompt生成成功，长度: {len(task['ai_prompt_text'])} 字符")
 
             except FileNotFoundError as e:
                 print(f"警告: 任务 '{task['task_name']}' 的prompt文件缺失: {e}，该任务的AI分析将被跳过。")
@@ -140,7 +129,7 @@ async def main():
             try:
                 with open(task["ai_prompt_file"], 'r', encoding='utf-8') as f:
                     task['ai_prompt_text'] = f.read()
-                print(f"✅ 任务 '{task['task_name']}' 的prompt文件读取成功，长度: {len(task['ai_prompt_text'])} 字符")
+                print(f"[OK] 任务 '{task['task_name']}' 的prompt文件读取成功，长度: {len(task['ai_prompt_text'])} 字符")
             except FileNotFoundError:
                 print(f"警告: 任务 '{task['task_name']}' 的prompt文件 '{task['ai_prompt_file']}' 未找到，该任务的AI分析将被跳过。")
                 task['ai_prompt_text'] = ""
@@ -151,7 +140,7 @@ async def main():
     print("\n--- 开始执行监控任务 ---")
     if args.debug_limit > 0:
         print(f"** 调试模式已激活，每个任务最多处理 {args.debug_limit} 个新商品 **")
-    
+
     if args.task_name:
         print(f"** 定时任务模式：只执行任务 '{args.task_name}' **")
 

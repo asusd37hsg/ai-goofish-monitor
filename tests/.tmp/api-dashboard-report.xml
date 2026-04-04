@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="1" failures="0" skipped="0" tests="1" time="0.675" timestamp="2026-04-02T09:24:29.874382+08:00" hostname="DESKTOP-6ATA8PR"><testcase classname="tests.integration.test_api_dashboard" name="test_dashboard_summary_aggregates_tasks_and_results" time="0.006"><error message="failed on setup with &quot;PermissionError: [WinError 5] 拒绝访问。: 'C:\\Users\\LLY\\AppData\\Local\\Temp\\pytest-of-LLY'&quot;">d:\ProgramData\miniforge3\envs\ai-goofish-monitor\Lib\site-packages\pytest_asyncio\plugin.py:728: in pytest_fixture_setup
+    return (yield)
+            ^^^^^
+E   PermissionError: [WinError 5] 拒绝访问。: 'C:\\Users\\LLY\\AppData\\Local\\Temp\\pytest-of-LLY'</error></testcase></testsuite></testsuites>

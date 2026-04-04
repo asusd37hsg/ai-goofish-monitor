@@ -223,6 +223,36 @@ def test_system_status_includes_notification_channel_flags(tmp_path, monkeypatch
     assert env_payload["webhook_url_set"] is True
 
 
+def test_system_status_uses_state_dir_login_file_when_root_missing(tmp_path, monkeypatch):
+    _clear_settings_env(monkeypatch)
+    env_file = tmp_path / ".env"
+    state_dir = tmp_path / "state"
+    state_dir.mkdir()
+    state_file = state_dir / "181.json"
+    state_file.write_text("{}", encoding="utf-8")
+    env_file.write_text(
+        "\n".join(
+            [
+                f"STATE_FILE={tmp_path / 'missing-xianyu_state.json'}",
+                f"ACCOUNT_STATE_DIR={state_dir}",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(env_manager, "env_file", env_file)
+    monkeypatch.setenv("STATE_FILE", str(tmp_path / "missing-xianyu_state.json"))
+    monkeypatch.setenv("ACCOUNT_STATE_DIR", str(state_dir))
+
+    client = _build_settings_client()
+    response = client.get("/api/settings/status")
+
+    assert response.status_code == 200
+    login_state = response.json()["login_state_file"]
+    assert login_state["exists"] is True
+    assert login_state["path"] == str(state_file)
+    assert login_state["source"] == "state_dir"
+
+
 def test_notification_test_endpoint_merges_stored_secret_values(tmp_path, monkeypatch):
     _clear_settings_env(monkeypatch)
     env_file = tmp_path / ".env"

@@ -40,10 +40,8 @@ class SqliteTaskRepository(TaskRepository):
     def __init__(
         self,
         db_path: str | None = None,
-        legacy_config_file: str | None = "config.json",
     ):
         self.db_path = db_path
-        self.legacy_config_file = legacy_config_file
 
     async def find_all(self) -> List[Task]:
         return await asyncio.to_thread(self._find_all_sync)
@@ -58,28 +56,19 @@ class SqliteTaskRepository(TaskRepository):
         return await asyncio.to_thread(self._delete_sync, task_id)
 
     def _find_all_sync(self) -> List[Task]:
-        bootstrap_sqlite_storage(
-            self.db_path,
-            legacy_config_file=self.legacy_config_file,
-        )
+        bootstrap_sqlite_storage(self.db_path)
         with sqlite_connection(self.db_path) as conn:
             rows = conn.execute("SELECT * FROM tasks ORDER BY id ASC").fetchall()
         return [_row_to_task(row) for row in rows]
 
     def _find_by_id_sync(self, task_id: int) -> Optional[Task]:
-        bootstrap_sqlite_storage(
-            self.db_path,
-            legacy_config_file=self.legacy_config_file,
-        )
+        bootstrap_sqlite_storage(self.db_path)
         with sqlite_connection(self.db_path) as conn:
             row = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
         return _row_to_task(row) if row else None
 
     def _save_sync(self, task: Task) -> Task:
-        bootstrap_sqlite_storage(
-            self.db_path,
-            legacy_config_file=self.legacy_config_file,
-        )
+        bootstrap_sqlite_storage(self.db_path)
         with sqlite_connection(self.db_path) as conn:
             task_id = task.id
             if task_id is None:
@@ -107,10 +96,7 @@ class SqliteTaskRepository(TaskRepository):
         return task.model_copy(update={"id": task_id})
 
     def _delete_sync(self, task_id: int) -> bool:
-        bootstrap_sqlite_storage(
-            self.db_path,
-            legacy_config_file=self.legacy_config_file,
-        )
+        bootstrap_sqlite_storage(self.db_path)
         with sqlite_connection(self.db_path) as conn:
             cursor = conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
             conn.commit()

@@ -27,6 +27,7 @@ class PageAdvanceResult:
     stop_reason: Optional[str] = None
 
 
+
 def is_search_results_response(
     response: Any,
     api_url_fragment: str = SEARCH_RESULTS_API_FRAGMENT,
@@ -45,21 +46,47 @@ async def advance_search_page(
     wait_after_click: Callable[[float, float], Awaitable[None]] = random_sleep,
     retry_sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     max_retries: int = PAGE_RETRY_COUNT,
+    page_has_next_by_payload: bool | None = None,
+    require_dom_next_button: bool = True,
+    current_page_had_items: bool = True,
+    current_page_valid_payload: bool = True,
+    current_page_risk_blocked: bool = False,
+    current_page_login_redirected: bool = False,
 ) -> PageAdvanceResult:
+    if current_page_risk_blocked:
+        logger("当前页已识别为风控拦截，停止翻页。")
+        return PageAdvanceResult(advanced=False, stop_reason="risk_control")
+    if current_page_login_redirected:
+        logger("当前页已识别为登录/验证跳转，停止翻页。")
+        return PageAdvanceResult(advanced=False, stop_reason="login_redirect")
+    if page_has_next_by_payload is False:
+        logger("已到达最后一页，响应已明确标记无下一页，停止翻页。")
+        return PageAdvanceResult(advanced=False, stop_reason="no_next_page_in_payload")
+
     next_button = page.locator(NEXT_PAGE_SELECTOR).first
-    if not await next_button.count():
+    if require_dom_next_button and not await next_button.count():
+        if not current_page_valid_payload:
+            logger("当前页搜索响应结构异常，且未找到可用的'下一页'按钮，停止翻页。")
+            return PageAdvanceResult(advanced=False, stop_reason="search_invalid_payload")
+        if not current_page_had_items:
+            logger("当前页没有解析出商品，且未找到可用的'下一页'按钮，停止翻页。")
+            return PageAdvanceResult(advanced=False, stop_reason="page_empty_no_next_button")
         logger("已到达最后一页，未找到可用的'下一页'按钮，停止翻页。")
         return PageAdvanceResult(advanced=False, stop_reason="no_next_button")
 
     for retry_index in range(max_retries):
         try:
-            await next_button.scroll_into_view_if_needed()
+            if require_dom_next_button:
+                await next_button.scroll_into_view_if_needed()
             async with page.expect_response(
                 is_search_results_response,
                 timeout=PAGE_REQUEST_TIMEOUT_MS,
             ) as response_info:
                 try:
-                    await next_button.click(timeout=PAGE_CLICK_TIMEOUT_MS)
+                    if require_dom_next_button:
+                        await next_button.click(timeout=PAGE_CLICK_TIMEOUT_MS)
+                    else:
+                        raise PlaywrightTimeoutError("dom next button required to advance page")
                 except PlaywrightTimeoutError:
                     logger(f"第 {page_num} 页下一页按钮点击超时，停止翻页。")
                     return PageAdvanceResult(

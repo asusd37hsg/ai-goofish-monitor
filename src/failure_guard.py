@@ -14,9 +14,17 @@ from __future__ import annotations
 import json
 import os
 import time
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Optional
+
+
+with suppress(Exception):
+    import fcntl  # type: ignore[assignment]
+
+with suppress(Exception):
+    import msvcrt  # type: ignore[assignment]
 
 
 try:
@@ -88,25 +96,40 @@ def _cookie_changed(
 
 
 class _FileLock:
-    def __init__(self, fh):
-        self._fh = fh
+    def __init__(self, path: str):
+        self._path = path
+        self._fh = None
+
+    def _ensure_lock_byte(self) -> None:
+        assert self._fh is not None
+        self._fh.seek(0, os.SEEK_END)
+        if self._fh.tell() == 0:
+            self._fh.write(b"\0")
+            self._fh.flush()
+        self._fh.seek(0)
 
     def __enter__(self):
-        try:
-            import fcntl
-
-            fcntl.flock(self._fh.fileno(), fcntl.LOCK_EX)
-        except Exception:
-            pass
+        _ensure_parent_dir(self._path)
+        self._fh = open(self._path, "a+b")
+        self._ensure_lock_byte()
+        with suppress(Exception):
+            if "msvcrt" in globals() and msvcrt is not None:
+                msvcrt.locking(self._fh.fileno(), msvcrt.LK_LOCK, 1)
+            elif "fcntl" in globals() and fcntl is not None:
+                fcntl.flock(self._fh.fileno(), fcntl.LOCK_EX)
         return self
 
     def __exit__(self, exc_type, exc, tb):
-        try:
-            import fcntl
-
-            fcntl.flock(self._fh.fileno(), fcntl.LOCK_UN)
-        except Exception:
-            pass
+        if self._fh is None:
+            return False
+        self._fh.seek(0)
+        with suppress(Exception):
+            if "msvcrt" in globals() and msvcrt is not None:
+                msvcrt.locking(self._fh.fileno(), msvcrt.LK_UNLCK, 1)
+            elif "fcntl" in globals() and fcntl is not None:
+                fcntl.flock(self._fh.fileno(), fcntl.LOCK_UN)
+        self._fh.close()
+        self._fh = None
         return False
 
 
@@ -187,19 +210,16 @@ class FailureGuard:
         _atomic_write_json(self.path, data)
 
     def _update_task(self, task_key: str, updater) -> dict:
-        _ensure_parent_dir(self.path)
-        with open(self.path, "a+", encoding="utf-8") as fh:
-            with _FileLock(fh):
-                fh.seek(0)
-                data = self._load()
-                tasks = data.setdefault("tasks", {})
-                entry = tasks.get(task_key) or {}
-                if not isinstance(entry, dict):
-                    entry = {}
-                entry = updater(entry) or entry
-                tasks[task_key] = entry
-                self._save(data)
-                return entry
+        with _FileLock(f"{self.path}.lock"):
+            data = self._load()
+            tasks = data.setdefault("tasks", {})
+            entry = tasks.get(task_key) or {}
+            if not isinstance(entry, dict):
+                entry = {}
+            entry = updater(entry) or entry
+            tasks[task_key] = entry
+            self._save(data)
+            return entry
 
     def record_success(self, task_key: str, *, now: Optional[datetime] = None) -> None:
         def _reset(_: dict) -> dict:

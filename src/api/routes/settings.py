@@ -24,6 +24,7 @@ from src.services.ai_request_compat import (
     is_responses_api_unsupported_error,
 )
 from src.services.ai_response_parser import extract_ai_response_content
+from src.services.login_state_resolver import resolve_login_state_file
 from src.services.notification_config_service import (
     NotificationSettingsValidationError,
     build_configured_channels,
@@ -209,8 +210,16 @@ async def update_rotation_settings(settings: RotationSettingsModel):
 async def get_system_status(
     process_service: ProcessService = Depends(get_process_service),
 ):
-    state_file = "xianyu_state.json"
-    login_state_exists = os.path.exists(state_file)
+    root_state_file = scraper_settings.state_file
+    try:
+        login_state = resolve_login_state_file(root_state_file=root_state_file)
+        login_state_path = login_state.path
+        login_state_source = login_state.source
+        login_state_exists = True
+    except FileNotFoundError:
+        login_state_path = root_state_file
+        login_state_source = "root"
+        login_state_exists = False
     env_file_exists = os.path.exists(env_manager.env_file)
     openai_api_key = env_manager.get_value("OPENAI_API_KEY", "")
     openai_base_url = env_manager.get_value("OPENAI_BASE_URL", "")
@@ -232,7 +241,8 @@ async def get_system_status(
         "running_task_ids": running_task_ids,
         "login_state_file": {
             "exists": login_state_exists,
-            "path": state_file,
+            "path": login_state_path,
+            "source": login_state_source,
         },
         "env_file": {
             "exists": env_file_exists,

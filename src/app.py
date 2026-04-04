@@ -40,6 +40,20 @@ scheduler_service = SchedulerService(process_service)
 task_generation_service = TaskGenerationService()
 
 
+def _reconcile_discovery_jobs_on_startup() -> None:
+    try:
+        from extensions.discovery.job_service import DiscoveryJobService
+    except ImportError:
+        return
+
+    repaired_jobs = DiscoveryJobService().reconcile_runtime_state()
+    if not repaired_jobs:
+        return
+
+    for job in repaired_jobs:
+        print(f"[discovery] 已修复失联任务: {job.job_id} -> failed ({job.error_message})")
+
+
 async def _sync_task_runtime_status(task_id: int, is_running: bool) -> None:
     task_service = TaskService(SqliteTaskRepository())
     task = await task_service.get_task(task_id)
@@ -70,6 +84,7 @@ async def lifespan(app: FastAPI):
     print("正在启动应用...")
     bootstrap_sqlite_storage()
     cleanup_task_logs(keep_days=app_settings.task_log_retention_days)
+    _reconcile_discovery_jobs_on_startup()
 
     # 重置所有任务状态为停止
     task_repo = SqliteTaskRepository()

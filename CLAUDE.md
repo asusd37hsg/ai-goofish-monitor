@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目概述
 
-基于 Playwright + AI 的闲鱼智能监控机器人。FastAPI 后端 + Vue 3 前端，支持多任务并发监控、多模态 AI 商品分析、多渠道通知推送。
+基于 Playwright + AI 的闲鱼智能监控机器人。FastAPI 后端 + Vue 3 前端，支持多任务并发监控、多模态 AI 商品分析、多渠道通知推送。当前开源项目的官方还在持续更新中，如何在本地修改实现功能，但不影响之后拉取最新版本，与最新版本保持兼容。用 extensions/ 目录隔离 + app.py 一行桥接 + git rebase 同步上游。这样你可以自由开发发现功能，同时随时拉取上游更新，冲突面控制在一行代码以内。
 
 ## 核心架构
 
@@ -19,11 +19,13 @@ API层 (src/api/routes/)
 ```
 
 关键入口：
+
 - `src/app.py` - FastAPI 应用主入口
 - `spider_v2.py` - 爬虫 CLI 入口
 - `src/scraper.py` - Playwright 爬虫核心逻辑
 
 服务层：
+
 - `TaskService` - 任务 CRUD
 - `ProcessService` - 爬虫子进程管理
 - `SchedulerService` - APScheduler 定时调度
@@ -65,6 +67,7 @@ python spider_v2.py --config custom.json     # 自定义配置文件
 ## 代码格式化
 
 使用 ruff 格式化 Python 代码：
+
 ```bash
 ruff format .                       # 格式化全部
 ruff format src/app.py              # 格式化单个文件
@@ -85,6 +88,7 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pytest tests/unit/test_utils.py::test_safe_get 
 ## 配置
 
 环境变量 (`.env`)：
+
 - AI 模型：`OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL_NAME`
 - 通知：`NTFY_TOPIC_URL`, `BARK_URL`, `WX_BOT_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`
 - 爬虫：`RUN_HEADLESS`, `LOGIN_IS_EDGE`

@@ -1,0 +1,15 @@
+{
+  "tasks": {
+    "task-a": {
+      "consecutive_failures": 0,
+      "cookie_mtime": null,
+      "cookie_path": null,
+      "last_failure_at": null,
+      "last_failure_reason": null,
+      "last_notified_date": null,
+      "last_success_at": "2026-03-04T12:01:00",
+      "paused_until": null
+    }
+  },
+  "version": 1
+}

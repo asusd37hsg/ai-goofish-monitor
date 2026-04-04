@@ -112,6 +112,91 @@ def test_advance_search_page_stops_when_no_next_button() -> None:
     assert logs == ["已到达最后一页，未找到可用的'下一页'按钮，停止翻页。"]
 
 
+
+def test_advance_search_page_stops_when_invalid_payload_and_no_next_button() -> None:
+    page = FakePage(next_button_count=0, outcomes=[])
+    logs: list[str] = []
+
+    result = asyncio.run(
+        advance_search_page(
+            page=page,
+            page_num=2,
+            logger=logs.append,
+            wait_after_click=_noop_random_sleep,
+            retry_sleep=_noop_sleep,
+            current_page_valid_payload=False,
+        )
+    )
+
+    assert result.advanced is False
+    assert result.stop_reason == "search_invalid_payload"
+    assert logs == ["当前页搜索响应结构异常，且未找到可用的'下一页'按钮，停止翻页。"]
+
+
+
+def test_advance_search_page_stops_when_current_page_empty_and_no_next_button() -> None:
+    page = FakePage(next_button_count=0, outcomes=[])
+    logs: list[str] = []
+
+    result = asyncio.run(
+        advance_search_page(
+            page=page,
+            page_num=2,
+            logger=logs.append,
+            wait_after_click=_noop_random_sleep,
+            retry_sleep=_noop_sleep,
+            current_page_had_items=False,
+        )
+    )
+
+    assert result.advanced is False
+    assert result.stop_reason == "page_empty_no_next_button"
+    assert logs == ["当前页没有解析出商品，且未找到可用的'下一页'按钮，停止翻页。"]
+
+
+
+def test_advance_search_page_stops_when_page_marked_risk_blocked() -> None:
+    page = FakePage(next_button_count=1, outcomes=[])
+    logs: list[str] = []
+
+    result = asyncio.run(
+        advance_search_page(
+            page=page,
+            page_num=2,
+            logger=logs.append,
+            wait_after_click=_noop_random_sleep,
+            retry_sleep=_noop_sleep,
+            current_page_risk_blocked=True,
+        )
+    )
+
+    assert result.advanced is False
+    assert result.stop_reason == "risk_control"
+    assert logs == ["当前页已识别为风控拦截，停止翻页。"]
+
+
+
+def test_advance_search_page_stops_when_page_marked_login_redirected() -> None:
+    page = FakePage(next_button_count=1, outcomes=[])
+    logs: list[str] = []
+
+    result = asyncio.run(
+        advance_search_page(
+            page=page,
+            page_num=2,
+            logger=logs.append,
+            wait_after_click=_noop_random_sleep,
+            retry_sleep=_noop_sleep,
+            current_page_login_redirected=True,
+        )
+    )
+
+    assert result.advanced is False
+    assert result.stop_reason == "login_redirect"
+    assert logs == ["当前页已识别为登录/验证跳转，停止翻页。"]
+
+
+
 def test_advance_search_page_stops_after_timeout_retries() -> None:
     page = FakePage(
         next_button_count=1,
@@ -143,6 +228,7 @@ def test_advance_search_page_stops_after_timeout_retries() -> None:
     ]
 
 
+
 def test_advance_search_page_returns_new_response_on_success() -> None:
     response = FakeResponse(
         url="https://example.com/h5/mtop.taobao.idlemtopsearch.pc.search/1.0/?page=2"
@@ -165,6 +251,7 @@ def test_advance_search_page_returns_new_response_on_success() -> None:
     assert page.locator_stub.clicks == 1
     assert page.locator_stub.scrolls == 1
     assert page.locator_stub.click_timeout == 10000
+
 
 
 def test_advance_search_page_stops_when_click_times_out() -> None:
@@ -192,6 +279,7 @@ def test_advance_search_page_stops_when_click_times_out() -> None:
     assert logs == ["第 2 页下一页按钮点击超时，停止翻页。"]
 
 
+
 def test_is_search_results_response_matches_exact_search_api() -> None:
     response = FakeResponse(
         url="https://h5api.m.goofish.com/h5/mtop.taobao.idlemtopsearch.pc.search/1.0/?foo=bar",
@@ -199,6 +287,7 @@ def test_is_search_results_response_matches_exact_search_api() -> None:
     )
 
     assert is_search_results_response(response) is True
+
 
 
 def test_is_search_results_response_rejects_search_shade_api() -> None:
@@ -210,6 +299,7 @@ def test_is_search_results_response_rejects_search_shade_api() -> None:
     assert is_search_results_response(response) is False
 
 
+
 def test_is_search_results_response_rejects_non_post_request() -> None:
     response = FakeResponse(
         url="https://h5api.m.goofish.com/h5/mtop.taobao.idlemtopsearch.pc.search/1.0/?foo=bar",
@@ -217,3 +307,25 @@ def test_is_search_results_response_rejects_non_post_request() -> None:
     )
 
     assert is_search_results_response(response) is False
+
+
+
+def test_advance_search_page_stops_when_payload_marks_no_next_page() -> None:
+    page = FakePage(next_button_count=1, outcomes=[])
+    logs: list[str] = []
+
+    result = asyncio.run(
+        advance_search_page(
+            page=page,
+            page_num=2,
+            logger=logs.append,
+            wait_after_click=_noop_random_sleep,
+            retry_sleep=_noop_sleep,
+            page_has_next_by_payload=False,
+        )
+    )
+
+    assert result.advanced is False
+    assert result.stop_reason == "no_next_page_in_payload"
+    assert page.locator_stub.clicks == 0
+    assert logs == ["已到达最后一页，响应已明确标记无下一页，停止翻页。"]
