@@ -17,7 +17,6 @@ from extensions.discovery.models import (
 class DiscoveryStage1Decision(str, Enum):
     REJECT = "reject"
     NEED_DETAIL = "need_detail"
-    NEED_AI_FALLBACK = "need_ai_fallback"
 
 
 class DiscoveryVirtualLevel(str, Enum):
@@ -108,8 +107,6 @@ class DiscoveryBlacklistMatch(DiscoveryBaseModel):
     keyword_id: int | None = None
     keyword: str
     normalized_keyword: str
-    search_behavior: str
-    score_behavior: str
     matched_text: str
 
     @classmethod
@@ -118,8 +115,6 @@ class DiscoveryBlacklistMatch(DiscoveryBaseModel):
             keyword_id=keyword.id,
             keyword=keyword.keyword,
             normalized_keyword=keyword.normalized_keyword or normalize_keyword_text(keyword.keyword),
-            search_behavior=keyword.search_behavior,
-            score_behavior=keyword.score_behavior,
             matched_text=matched_text,
         )
 
@@ -127,8 +122,6 @@ class DiscoveryBlacklistMatch(DiscoveryBaseModel):
 class DiscoveryStage1Result(DiscoveryBaseModel):
     decision: DiscoveryStage1Decision
     reject_reason: str | None = None
-    matched_positive_terms: list[str] = Field(default_factory=list)
-    matched_negative_terms: list[str] = Field(default_factory=list)
     blacklist_matches: list[DiscoveryBlacklistMatch] = Field(default_factory=list)
 
 

@@ -1,6 +1,5 @@
 import pytest
 
-from extensions.discovery.classifier import DiscoveryStage1Result
 from extensions.discovery.config import DiscoveryConfig
 from extensions.discovery.scorer import DiscoveryScorer
 from extensions.discovery.types import (
@@ -9,6 +8,7 @@ from extensions.discovery.types import (
     DiscoveryItemDetail,
     DiscoverySearchItem,
     DiscoveryStage1Decision,
+    DiscoveryStage1Result,
     DiscoveryVirtualLevel,
 )
 
@@ -80,7 +80,7 @@ def test_scorer_rejects_hard_filter_from_ai():
     result = _score_item(
         price=5.0,
         ai_result=_build_ai_result(hard_filter_reason='一机一码/激活码'),
-        stage1_decision=DiscoveryStage1Decision.NEED_AI_FALLBACK,
+        stage1_decision=DiscoveryStage1Decision.NEED_DETAIL,
     )
     assert result.accepted is False
     assert result.hard_filter_reason == '一机一码/激活码'

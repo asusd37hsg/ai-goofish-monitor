@@ -4,8 +4,6 @@ import uuid
 from pathlib import Path
 
 from extensions.discovery.models import (
-    DiscoveryBlacklistScoreBehavior,
-    DiscoveryBlacklistSearchBehavior,
     DiscoveryBlacklistKeyword,
     DiscoveryCandidateItem,
     DiscoveryCandidateSeller,
@@ -296,8 +294,8 @@ def test_discovery_store_can_manage_keyword_groups_and_import_export():
     shutil.rmtree(workspace, ignore_errors=True)
 
 
-def test_discovery_blacklist_store_persists_behavior_fields():
-    workspace = _build_workspace("blacklist-behavior")
+def test_discovery_blacklist_store_round_trip_preserves_basic_fields():
+    workspace = _build_workspace("blacklist-round-trip")
     db_path = workspace / "app.sqlite3"
     store = DiscoveryStore(str(db_path))
 
@@ -305,15 +303,25 @@ def test_discovery_blacklist_store_persists_behavior_fields():
         DiscoveryBlacklistKeyword(
             keyword="激活码",
             group_name="默认排除词",
-            search_behavior=DiscoveryBlacklistSearchBehavior.DEPRIORITIZE,
-            score_behavior=DiscoveryBlacklistScoreBehavior.PENALIZE,
+            notes="人工维护",
         )
     )
 
     loaded = store.get_blacklist_keyword(record.id)
     assert loaded is not None
-    assert loaded.search_behavior == DiscoveryBlacklistSearchBehavior.DEPRIORITIZE
-    assert loaded.score_behavior == DiscoveryBlacklistScoreBehavior.PENALIZE
+    assert loaded.keyword == "激活码"
+    assert loaded.group_name == "默认排除词"
+    assert loaded.notes == "人工维护"
+    shutil.rmtree(workspace, ignore_errors=True)
+
+
+def test_discovery_blacklist_table_starts_empty_without_defaults():
+    workspace = _build_workspace("blacklist-empty")
+    db_path = workspace / "app.sqlite3"
+    store = DiscoveryStore(str(db_path))
+
+    assert store.list_blacklist_keywords() == []
+    assert store.list_blacklist_keyword_groups() == []
     shutil.rmtree(workspace, ignore_errors=True)
 
 

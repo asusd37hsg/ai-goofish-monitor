@@ -20,10 +20,6 @@ function asNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
-function asStringArray(value: unknown): string[] {
-  return Array.isArray(value) ? value.map((item) => String(item)).filter(Boolean) : []
-}
-
 function formatNumber(value: number | null | undefined): string {
   if (value == null) return '-'
   return String(value)
@@ -43,16 +39,15 @@ function buildStage1Filters(candidate: DiscoveryCandidateItem, job: DiscoveryJob
   const thresholds = asRecord(snapshot.thresholds)
   const reasonPayload = asRecord(candidate.reason_payload)
   const stage1 = asRecord(reasonPayload.stage1)
-  const penalties = asStringArray(stage1.penalties)
   const rejectReason = String(stage1.reject_reason || '').trim().toLowerCase()
+  const blacklistMatches = Array.isArray(stage1.blacklist_matches)
+    ? stage1.blacklist_matches.map((item) => asRecord(item))
+    : []
 
   const minPrice = asNumber(thresholds.min_price)
-  const minWants = asNumber(thresholds.min_wants)
-  const minViews = asNumber(thresholds.min_views)
-  const minFeedback = asNumber(thresholds.min_seller_feedback_count)
 
-  const hasPenalty = (aliases: string[]) => penalties.some((entry) => matchesReason(entry.toLowerCase(), aliases))
-    || matchesReason(rejectReason, aliases)
+  const hasStage1Reject = (aliases: string[]) => matchesReason(rejectReason, aliases)
+  const blacklistMatched = blacklistMatches.length > 0
 
   return [
     {
@@ -60,28 +55,19 @@ function buildStage1Filters(candidate: DiscoveryCandidateItem, job: DiscoveryJob
       label: '价格',
       actual: formatNumber(candidate.price),
       expected: minPrice != null ? `≥ ${minPrice}` : undefined,
-      status: hasPenalty(['price']) ? 'rejected' : 'passed',
+      status: hasStage1Reject(['price']) ? 'rejected' : 'passed',
     },
     {
-      key: 'wants',
-      label: '想要数',
-      actual: formatNumber(candidate.wants_count),
-      expected: minWants != null ? `≥ ${minWants}` : undefined,
-      status: hasPenalty(['want']) ? 'rejected' : 'passed',
-    },
-    {
-      key: 'views',
-      label: '浏览数',
-      actual: formatNumber(candidate.view_count),
-      expected: minViews != null ? `≥ ${minViews}` : undefined,
-      status: hasPenalty(['view', 'browse']) ? 'rejected' : 'passed',
-    },
-    {
-      key: 'feedback',
-      label: '卖家评价数',
-      actual: formatNumber(candidate.seller_feedback_count),
-      expected: minFeedback != null ? `≥ ${minFeedback}` : undefined,
-      status: hasPenalty(['feedback', 'rating']) ? 'rejected' : 'passed',
+      key: 'blacklist',
+      label: '黑名单',
+      actual: blacklistMatched
+        ? blacklistMatches
+            .map((item) => String(item.keyword || item.matched_text || '').trim())
+            .filter(Boolean)
+            .join(' / ')
+        : '未命中',
+      expected: '不命中',
+      status: blacklistMatched ? 'rejected' : 'passed',
     },
   ]
 }

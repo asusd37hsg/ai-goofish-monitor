@@ -1,6 +1,3 @@
-export type DiscoveryBlacklistSearchBehavior = 'exclude' | 'deprioritize';
-export type DiscoveryBlacklistScoreBehavior = 'reject' | 'penalize';
-
 export type DiscoveryJobStatus = 'queued' | 'running' | 'paused' | 'completed' | 'failed';
 export type DiscoveryRecordStatus = 'pending' | 'approved' | 'rejected' | 'deleted' | 'imported';
 
@@ -145,10 +142,7 @@ export interface DiscoveryKeywordRecord {
 
 export interface DiscoverySeedKeywordRecord extends DiscoveryKeywordRecord {}
 
-export interface DiscoveryBlacklistKeywordRecord extends DiscoveryKeywordRecord {
-  search_behavior: DiscoveryBlacklistSearchBehavior;
-  score_behavior: DiscoveryBlacklistScoreBehavior;
-}
+export interface DiscoveryBlacklistKeywordRecord extends DiscoveryKeywordRecord {}
 
 export interface DiscoveryKeywordImportResponse<T> {
   created_count: number;

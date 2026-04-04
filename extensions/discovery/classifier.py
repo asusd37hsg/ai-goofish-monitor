@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Final
 
 from extensions.discovery.config import DiscoveryConfig
-from extensions.discovery.models import DiscoveryBlacklistKeyword, DiscoveryBlacklistSearchBehavior
+from extensions.discovery.models import DiscoveryBlacklistKeyword
 from extensions.discovery.types import (
     DiscoveryBlacklistMatch,
     DiscoverySearchItem,
@@ -12,14 +13,21 @@ from extensions.discovery.types import (
     DiscoveryStage1Result,
 )
 
-POSITIVE_TERMS = (
-    '软件', '源码', '脚本', '工具', '模板', '资料', '教程', '课程', '题库', '文档', '素材', '数据包', '图纸', '插件', '部署'
+NEGATION_PREFIXES: Final[tuple[str, ...]] = (
+    "不需要",
+    "不支持",
+    "不是",
+    "不含",
+    "不带",
+    "无需",
+    "无须",
+    "没有",
+    "不",
+    "非",
+    "无",
+    "未",
+    "免",
 )
-NEGATIVE_TERMS = (
-    '上门', '代做', '陪练', '服务', '安装服务', '线下', '自提', '实体', '实物', '硬件', '播放器', '一机一码', '激活码', '账号出租'
-)
-HARD_REJECT_TERMS = ('上门', '线下', '实体', '实物', '一机一码', '激活码', '账号出租', '代做', '陪练')
-AI_FALLBACK_TERMS = ('资源', '合集', '教程', '资料包', '软件包')
 
 
 @dataclass(frozen=True)
@@ -28,62 +36,61 @@ class DiscoveryStage1Context:
     blacklist_keywords: list[DiscoveryBlacklistKeyword]
 
 
+def _build_haystack(item: DiscoverySearchItem) -> str:
+    return " ".join(
+        part.strip().lower()
+        for part in [item.title, item.price_text or "", item.seller_nickname or ""]
+        if str(part or "").strip()
+    )
+
+
+def _is_negated_match(haystack: str, *, match_start: int) -> bool:
+    if match_start <= 0:
+        return False
+    prefix_end = match_start
+    while prefix_end > 0 and haystack[prefix_end - 1].isspace():
+        prefix_end -= 1
+    for prefix in NEGATION_PREFIXES:
+        prefix_start = prefix_end - len(prefix)
+        if prefix_start < 0:
+            continue
+        if haystack[prefix_start:prefix_end] == prefix:
+            return True
+    return False
+
+
+def _find_blacklist_match(haystack: str, keyword: DiscoveryBlacklistKeyword) -> DiscoveryBlacklistMatch | None:
+    normalized = (keyword.normalized_keyword or keyword.keyword).strip().lower()
+    if not normalized:
+        return None
+
+    start = 0
+    while True:
+        match_start = haystack.find(normalized, start)
+        if match_start < 0:
+            return None
+        if not _is_negated_match(haystack, match_start=match_start):
+            return DiscoveryBlacklistMatch.from_keyword(keyword, matched_text=normalized)
+        start = match_start + len(normalized)
+
+
 class DiscoveryStage1Classifier:
     def evaluate(self, item: DiscoverySearchItem, context: DiscoveryStage1Context) -> DiscoveryStage1Result:
-        haystack = ' '.join(
-            part for part in [item.title, item.price_text or '', item.seller_nickname or ''] if part
-        ).lower()
-        blacklist_matches: list[DiscoveryBlacklistMatch] = []
-
         if item.price is not None and item.price <= context.config.thresholds.min_price:
             return DiscoveryStage1Result(
                 decision=DiscoveryStage1Decision.REJECT,
-                reject_reason=f'price <= {context.config.thresholds.min_price}',
+                reject_reason=f"price <= {context.config.thresholds.min_price}",
             )
 
+        haystack = _build_haystack(item)
         for keyword in context.blacklist_keywords:
-            normalized = (keyword.normalized_keyword or keyword.keyword).lower()
-            if normalized and normalized in haystack:
-                match = DiscoveryBlacklistMatch.from_keyword(keyword, matched_text=normalized)
-                blacklist_matches.append(match)
-                if keyword.search_behavior == DiscoveryBlacklistSearchBehavior.EXCLUDE:
-                    return DiscoveryStage1Result(
-                        decision=DiscoveryStage1Decision.REJECT,
-                        reject_reason=f'blacklist exclude: {keyword.keyword}',
-                        blacklist_matches=blacklist_matches,
-                    )
-
-        matched_positive_terms = [term for term in POSITIVE_TERMS if term in haystack]
-        matched_negative_terms = [term for term in NEGATIVE_TERMS if term in haystack]
-
-        if any(term in haystack for term in HARD_REJECT_TERMS):
+            match = _find_blacklist_match(haystack, keyword)
+            if match is None:
+                continue
             return DiscoveryStage1Result(
                 decision=DiscoveryStage1Decision.REJECT,
-                reject_reason='hard reject keyword hit',
-                matched_positive_terms=matched_positive_terms,
-                matched_negative_terms=matched_negative_terms,
-                blacklist_matches=blacklist_matches,
+                reject_reason=f"blacklist: {keyword.keyword}",
+                blacklist_matches=[match],
             )
 
-        if any(term in haystack for term in AI_FALLBACK_TERMS):
-            return DiscoveryStage1Result(
-                decision=DiscoveryStage1Decision.NEED_AI_FALLBACK,
-                matched_positive_terms=matched_positive_terms,
-                matched_negative_terms=matched_negative_terms,
-                blacklist_matches=blacklist_matches,
-            )
-
-        if matched_positive_terms and not matched_negative_terms:
-            return DiscoveryStage1Result(
-                decision=DiscoveryStage1Decision.NEED_DETAIL,
-                matched_positive_terms=matched_positive_terms,
-                matched_negative_terms=matched_negative_terms,
-                blacklist_matches=blacklist_matches,
-            )
-
-        return DiscoveryStage1Result(
-            decision=DiscoveryStage1Decision.NEED_DETAIL,
-            matched_positive_terms=matched_positive_terms,
-            matched_negative_terms=matched_negative_terms,
-            blacklist_matches=blacklist_matches,
-        )
+        return DiscoveryStage1Result(decision=DiscoveryStage1Decision.NEED_DETAIL)

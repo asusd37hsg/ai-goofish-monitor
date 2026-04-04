@@ -86,6 +86,8 @@ def test_discovery_frontend_types_include_new_scoring_and_evidence_fields():
     assert "ai_schema_invalid_count" in discovery_types
     assert "seller_ai_schema_invalid_count" in discovery_types
     assert "config_overrides_snapshot" in discovery_types
+    assert "DiscoveryBlacklistSearchBehavior" not in discovery_types
+    assert "DiscoveryBlacklistScoreBehavior" not in discovery_types
 
 
 def test_discovery_frontend_config_panel_wires_global_config_save_and_reset():
@@ -145,6 +147,19 @@ def test_discovery_candidate_list_renders_stage_filter_sections_and_hard_filter_
     assert "hardFilterReason" in zh_extra
     assert "score_threshold" in helper
     assert "seller_is_specialist" in helper
+    assert "blacklist_matches" in helper
+
+
+def test_discovery_blacklist_frontend_no_longer_exposes_behavior_controls():
+    discovery_view = read_repo_file("web-ui/src/views/DiscoveryView.vue")
+    discovery_api = read_repo_file("web-ui/src/api/discovery.ts")
+    zh_extra = read_repo_file("web-ui/src/i18n/messages/zh-CN-extra.ts")
+
+    assert "search_behavior" not in discovery_view
+    assert "score_behavior" not in discovery_view
+    assert "search_behavior" not in discovery_api
+    assert "score_behavior" not in discovery_api
+    assert "左侧紧邻否定表达" in zh_extra
 
 
 def test_discovery_job_panel_surfaces_stage_summary_counts_and_grouped_reasons():

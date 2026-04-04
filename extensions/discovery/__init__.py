@@ -11,8 +11,6 @@ from extensions.discovery.config import DiscoveryConfig, load_discovery_config, 
 from extensions.discovery.keyword_extractor import DiscoveryKeywordExtractor
 from extensions.discovery.models import (
     DiscoveryBlacklistKeyword,
-    DiscoveryBlacklistSearchBehavior,
-    DiscoveryBlacklistScoreBehavior,
     DiscoveryCandidateItem,
     DiscoveryCandidateSeller,
     DiscoveryJob,
@@ -54,13 +52,11 @@ class DiscoverySeedKeywordUpdateRequest(DiscoveryKeywordUpdateRequest):
 
 
 class DiscoveryBlacklistKeywordCreateRequest(DiscoveryKeywordCreateRequest):
-    search_behavior: DiscoveryBlacklistSearchBehavior = DiscoveryBlacklistSearchBehavior.EXCLUDE
-    score_behavior: DiscoveryBlacklistScoreBehavior = DiscoveryBlacklistScoreBehavior.REJECT
+    pass
 
 
 class DiscoveryBlacklistKeywordUpdateRequest(DiscoveryKeywordUpdateRequest):
-    search_behavior: DiscoveryBlacklistSearchBehavior | None = None
-    score_behavior: DiscoveryBlacklistScoreBehavior | None = None
+    pass
 
 
 class DiscoveryKeywordImportRequest(BaseModel):
@@ -72,8 +68,7 @@ class DiscoveryKeywordImportRequest(BaseModel):
 
 
 class DiscoveryBlacklistKeywordImportRequest(DiscoveryKeywordImportRequest):
-    search_behavior: DiscoveryBlacklistSearchBehavior = DiscoveryBlacklistSearchBehavior.EXCLUDE
-    score_behavior: DiscoveryBlacklistScoreBehavior = DiscoveryBlacklistScoreBehavior.REJECT
+    pass
 
 
 class DiscoveryGroupDeleteResponse(BaseModel):
@@ -395,11 +390,7 @@ async def list_blacklist_keyword_groups():
 @router.post("/blacklist-keywords")
 async def create_blacklist_keyword(payload: DiscoveryBlacklistKeywordCreateRequest):
     created = _store().save_blacklist_keyword(
-        DiscoveryBlacklistKeyword(
-            **_build_keyword_create_kwargs(payload),
-            search_behavior=payload.search_behavior,
-            score_behavior=payload.score_behavior,
-        )
+        DiscoveryBlacklistKeyword(**_build_keyword_create_kwargs(payload))
     )
     return _blacklist_to_response(created)
 
@@ -411,10 +402,6 @@ async def update_blacklist_keyword(record_id: int, payload: DiscoveryBlacklistKe
     if existing is None:
         raise HTTPException(status_code=404, detail="blacklist keyword not found")
     updated = existing.model_copy(update=_build_keyword_update_kwargs(existing, payload))
-    if payload.search_behavior is not None:
-        updated.search_behavior = payload.search_behavior
-    if payload.score_behavior is not None:
-        updated.score_behavior = payload.score_behavior
     return _blacklist_to_response(store.save_blacklist_keyword(updated))
 
 
@@ -439,8 +426,6 @@ async def import_blacklist_keywords(payload: DiscoveryBlacklistKeywordImportRequ
         enabled=payload.enabled,
         notes=payload.notes,
         source_ref=payload.source_ref,
-        search_behavior=payload.search_behavior,
-        score_behavior=payload.score_behavior,
     )
     result["records"] = [_blacklist_to_response(record) for record in result["records"]]
     return DiscoveryImportResponse(**result).model_dump(mode="json")

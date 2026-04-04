@@ -1,8 +1,6 @@
 import { http } from '@/lib/http'
 import type {
   DiscoveryBlacklistKeywordRecord,
-  DiscoveryBlacklistScoreBehavior,
-  DiscoveryBlacklistSearchBehavior,
   DiscoveryCandidateItem,
   DiscoveryCandidateSeller,
   DiscoveryCandidateUpdatePayload,
@@ -28,11 +26,7 @@ export interface DiscoveryKeywordMutationPayload {
   enabled: boolean;
   notes?: string | null;
 }
-
-export interface DiscoveryBlacklistMutationPayload extends DiscoveryKeywordMutationPayload {
-  search_behavior: DiscoveryBlacklistSearchBehavior;
-  score_behavior: DiscoveryBlacklistScoreBehavior;
-}
+export interface DiscoveryBlacklistMutationPayload extends DiscoveryKeywordMutationPayload {}
 
 export interface DiscoveryKeywordImportPayload {
   text: string;
@@ -41,11 +35,7 @@ export interface DiscoveryKeywordImportPayload {
   notes?: string | null;
   source_ref?: string | null;
 }
-
-export interface DiscoveryBlacklistImportPayload extends DiscoveryKeywordImportPayload {
-  search_behavior: DiscoveryBlacklistSearchBehavior;
-  score_behavior: DiscoveryBlacklistScoreBehavior;
-}
+export interface DiscoveryBlacklistImportPayload extends DiscoveryKeywordImportPayload {}
 
 export async function getDiscoveryConfig(): Promise<DiscoveryConfig> {
   return await http('/api/ext/discovery/config')

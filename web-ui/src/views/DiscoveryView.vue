@@ -69,8 +69,6 @@ import {
 } from '@/api/discovery'
 import type {
   DiscoveryBlacklistKeywordRecord,
-  DiscoveryBlacklistScoreBehavior,
-  DiscoveryBlacklistSearchBehavior,
   DiscoveryCandidateItem,
   DiscoveryCandidateSortBy,
   DiscoveryCandidateSeller,
@@ -150,8 +148,6 @@ const blacklistForm = reactive({
   group_name: '',
   enabled: true,
   notes: '',
-  search_behavior: 'exclude' as DiscoveryBlacklistSearchBehavior,
-  score_behavior: 'reject' as DiscoveryBlacklistScoreBehavior,
 })
 
 const importForm = reactive({
@@ -159,8 +155,6 @@ const importForm = reactive({
   text: '',
   enabled: true,
   notes: '',
-  search_behavior: 'exclude' as DiscoveryBlacklistSearchBehavior,
-  score_behavior: 'reject' as DiscoveryBlacklistScoreBehavior,
 })
 
 const pendingKeywordForm = reactive({
@@ -169,11 +163,6 @@ const pendingKeywordForm = reactive({
   enabled: true,
   notes: '',
 })
-
-const behaviorOptions = {
-  search: ['exclude', 'deprioritize'] as DiscoveryBlacklistSearchBehavior[],
-  score: ['reject', 'penalize'] as DiscoveryBlacklistScoreBehavior[],
-}
 
 const { activeJob, pollingError, beginPolling, clearJob } = useDiscoveryJobPolling()
 
@@ -262,8 +251,6 @@ function resetBlacklistForm() {
   blacklistForm.group_name = blacklistGroupFilter.value || blacklistGroups.value[0] || ''
   blacklistForm.enabled = true
   blacklistForm.notes = ''
-  blacklistForm.search_behavior = 'exclude'
-  blacklistForm.score_behavior = 'reject'
 }
 
 function resetImportForm(tab: KeywordTab) {
@@ -274,8 +261,6 @@ function resetImportForm(tab: KeywordTab) {
   importForm.text = ''
   importForm.enabled = true
   importForm.notes = ''
-  importForm.search_behavior = 'exclude'
-  importForm.score_behavior = 'reject'
 }
 
 async function loadGroups() {
@@ -519,8 +504,6 @@ function openBlacklistEditDialog(item: DiscoveryBlacklistKeywordRecord) {
   blacklistForm.group_name = item.group_name
   blacklistForm.enabled = item.enabled
   blacklistForm.notes = item.notes || ''
-  blacklistForm.search_behavior = item.search_behavior
-  blacklistForm.score_behavior = item.score_behavior
   isBlacklistDialogOpen.value = true
 }
 
@@ -601,8 +584,6 @@ async function submitImport() {
         group_name: importForm.group_name,
         enabled: importForm.enabled,
         notes: importForm.notes || null,
-        search_behavior: importForm.search_behavior,
-        score_behavior: importForm.score_behavior,
       })
       toast({ title: t('discovery.toasts.blacklistImported') })
     }
@@ -1168,7 +1149,6 @@ onMounted(refreshAll)
                 <th class="text-left p-3">{{ t('discovery.columns.keyword') }}</th>
                 <th class="text-left p-3">{{ t('discovery.columns.group') }}</th>
                 <th class="text-left p-3">{{ t('discovery.columns.enabled') }}</th>
-                <th class="text-left p-3">{{ t('discovery.columns.behavior') }}</th>
                 <th class="text-left p-3">{{ t('discovery.columns.notes') }}</th>
                 <th class="text-right p-3">{{ t('discovery.columns.actions') }}</th>
               </tr>
@@ -1178,7 +1158,6 @@ onMounted(refreshAll)
                 <td class="p-3 font-medium">{{ item.keyword }}</td>
                 <td class="p-3">{{ item.group_name }}</td>
                 <td class="p-3">{{ item.enabled ? t('common.enabled') : t('common.disabled') }}</td>
-                <td class="p-3">{{ item.search_behavior }} / {{ item.score_behavior }}</td>
                 <td class="p-3">{{ item.notes || '-' }}</td>
                 <td class="p-3 text-right space-x-2">
                   <Button variant="outline" size="sm" @click="openBlacklistEditDialog(item)">{{ t('discovery.edit') }}</Button>
@@ -1186,7 +1165,7 @@ onMounted(refreshAll)
                 </td>
               </tr>
               <tr v-if="blacklistKeywords.length === 0">
-                <td colspan="6" class="p-6 text-center text-slate-500">{{ t('common.empty') }}</td>
+                <td colspan="5" class="p-6 text-center text-slate-500">{{ t('common.empty') }}</td>
               </tr>
             </tbody>
           </table>
@@ -1225,18 +1204,6 @@ onMounted(refreshAll)
         <div class="grid gap-4">
           <Input v-model="blacklistForm.keyword" :placeholder="t('discovery.columns.keyword')" />
           <Input v-model="blacklistForm.group_name" :placeholder="t('discovery.columns.group')" />
-          <Select v-model="blacklistForm.search_behavior">
-            <SelectTrigger><SelectValue :placeholder="t('discovery.blacklistSearchBehavior')" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem v-for="item in behaviorOptions.search" :key="item" :value="item">{{ item }}</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select v-model="blacklistForm.score_behavior">
-            <SelectTrigger><SelectValue :placeholder="t('discovery.blacklistScoreBehavior')" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem v-for="item in behaviorOptions.score" :key="item" :value="item">{{ item }}</SelectItem>
-            </SelectContent>
-          </Select>
           <div class="flex items-center gap-2">
             <Switch v-model="blacklistForm.enabled" />
             <span class="text-sm">{{ t('common.enabled') }}</span>
@@ -1260,20 +1227,6 @@ onMounted(refreshAll)
           <Input v-model="importForm.group_name" :placeholder="t('discovery.columns.group')" />
           <Textarea v-model="importForm.text" class="min-h-[220px]" :placeholder="t('discovery.importPlaceholder')" />
           <Input v-model="importForm.notes" :placeholder="t('discovery.columns.notes')" />
-          <div v-if="importTarget === 'blacklist'" class="grid gap-4">
-            <Select v-model="importForm.search_behavior">
-              <SelectTrigger><SelectValue :placeholder="t('discovery.blacklistSearchBehavior')" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem v-for="item in behaviorOptions.search" :key="item" :value="item">{{ item }}</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select v-model="importForm.score_behavior">
-              <SelectTrigger><SelectValue :placeholder="t('discovery.blacklistScoreBehavior')" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem v-for="item in behaviorOptions.score" :key="item" :value="item">{{ item }}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
           <div class="flex items-center gap-2">
             <Switch v-model="importForm.enabled" />
             <span class="text-sm">{{ t('common.enabled') }}</span>

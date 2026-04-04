@@ -139,7 +139,7 @@ async def test_ai_bridge_parses_edge_levels_and_ignores_legacy_free_score_fields
     result = await bridge.evaluate_item(
         search_item=DiscoverySearchItem(source_keyword='软件', page_index=1, title='测试软件'),
         item_detail=DiscoveryItemDetail(title='测试软件'),
-        stage1_result=DiscoveryStage1Result(decision=DiscoveryStage1Decision.NEED_AI_FALLBACK),
+        stage1_result=DiscoveryStage1Result(decision=DiscoveryStage1Decision.NEED_DETAIL),
     )
     assert result.virtual_level == DiscoveryVirtualLevel.PROBABLE
     assert result.copyable_level == DiscoveryCopyableLevel.PARTIAL
@@ -171,4 +171,3 @@ async def test_ai_bridge_retries_schema_failure_and_succeeds():
         stage1_result=DiscoveryStage1Result(decision=DiscoveryStage1Decision.NEED_DETAIL),
     )
     assert result.summary == 'ok'
-

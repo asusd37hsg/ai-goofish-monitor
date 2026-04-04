@@ -125,6 +125,10 @@ def test_seed_keyword_import_export_and_filter():
 def test_blacklist_keyword_crud_import_and_export():
     client = build_discovery_client()
     try:
+        empty_response = client.get("/api/ext/discovery/blacklist-keywords")
+        assert empty_response.status_code == 200
+        assert empty_response.json() == []
+
         create_response = client.post(
             "/api/ext/discovery/blacklist-keywords",
             json={
@@ -132,23 +136,20 @@ def test_blacklist_keyword_crud_import_and_export():
                 "group_name": "默认排除词",
                 "enabled": True,
                 "notes": "淘汰",
-                "search_behavior": "deprioritize",
-                "score_behavior": "penalize",
             },
         )
         assert create_response.status_code == 200
         created = create_response.json()
-        assert created["search_behavior"] == "deprioritize"
-        assert created["score_behavior"] == "penalize"
+        assert created["keyword"] == "激活码"
+        assert created["notes"] == "淘汰"
 
         update_response = client.patch(
             f"/api/ext/discovery/blacklist-keywords/{created['id']}",
-            json={"search_behavior": "exclude", "score_behavior": "reject"},
+            json={"notes": "人工确认淘汰"},
         )
         assert update_response.status_code == 200
         updated = update_response.json()
-        assert updated["search_behavior"] == "exclude"
-        assert updated["score_behavior"] == "reject"
+        assert updated["notes"] == "人工确认淘汰"
 
         import_response = client.post(
             "/api/ext/discovery/blacklist-keywords/import",
@@ -156,8 +157,6 @@ def test_blacklist_keyword_crud_import_and_export():
                 "text": "一机一码\n\n激活码\n激活码\n",
                 "group_name": "默认排除词",
                 "enabled": True,
-                "search_behavior": "exclude",
-                "score_behavior": "reject",
             },
         )
         assert import_response.status_code == 200

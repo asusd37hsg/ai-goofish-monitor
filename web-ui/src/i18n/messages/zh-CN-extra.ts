@@ -20,9 +20,7 @@ const zhCNExtra = {
     blacklistCreate: '新增黑名单词',
     blacklistEdit: '编辑黑名单词',
     blacklistImport: '导入黑名单词',
-    blacklistFormDescription: '黑名单词额外包含搜索行为和评分行为两个语义字段。',
-    blacklistSearchBehavior: '搜索行为',
-    blacklistScoreBehavior: '评分行为',
+    blacklistFormDescription: '阶段一仅使用启用黑名单做直接淘汰；若黑名单词左侧紧邻否定表达，则不视为命中。',
     importDescription: '导入格式为 UTF-8 纯文本，一行一个词；空行会自动跳过。',
     importPlaceholder: '每行一个词，例如：\n影视软件\n教程资料\n资料包',
     deleteTitle: '删除词条',
@@ -166,7 +164,6 @@ const zhCNExtra = {
       group: '分组',
       enabled: '启用',
       notes: '备注',
-      behavior: '行为',
       actions: '操作',
     },
     toasts: {

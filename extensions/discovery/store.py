@@ -625,8 +625,6 @@ class DiscoveryStore:
         enabled: bool = True,
         notes: str | None = None,
         source_ref: str | None = None,
-        search_behavior: str = "exclude",
-        score_behavior: str = "reject",
     ) -> dict[str, Any]:
         return self._import_keywords(
             "discovery_blacklist_keywords",
@@ -636,10 +634,6 @@ class DiscoveryStore:
             notes=notes,
             source_ref=source_ref,
             model_cls=DiscoveryBlacklistKeyword,
-            extra_fields={
-                "search_behavior": search_behavior,
-                "score_behavior": score_behavior,
-            },
         )
 
     def export_blacklist_keywords(
@@ -894,40 +888,21 @@ class DiscoveryStore:
             "created_at": _iso(record.created_at),
             "updated_at": _iso(record.updated_at),
         }
-        if table_name == "discovery_blacklist_keywords":
-            payload["search_behavior"] = record.search_behavior
-            payload["score_behavior"] = record.score_behavior
 
         with self._connect() as conn:
             if record.id is None:
-                if table_name == "discovery_blacklist_keywords":
-                    cursor = conn.execute(
-                        """
-                        INSERT INTO discovery_blacklist_keywords (
-                            keyword, normalized_keyword, group_name, enabled, record_status,
-                            source_type, source_ref, search_behavior, score_behavior,
-                            notes, created_at, updated_at
-                        ) VALUES (
-                            :keyword, :normalized_keyword, :group_name, :enabled, :record_status,
-                            :source_type, :source_ref, :search_behavior, :score_behavior,
-                            :notes, :created_at, :updated_at
-                        )
-                        """,
-                        payload,
+                cursor = conn.execute(
+                    f"""
+                    INSERT INTO {table_name} (
+                        keyword, normalized_keyword, group_name, enabled, record_status,
+                        source_type, source_ref, notes, created_at, updated_at
+                    ) VALUES (
+                        :keyword, :normalized_keyword, :group_name, :enabled, :record_status,
+                        :source_type, :source_ref, :notes, :created_at, :updated_at
                     )
-                else:
-                    cursor = conn.execute(
-                        """
-                        INSERT INTO discovery_seed_keywords (
-                            keyword, normalized_keyword, group_name, enabled, record_status,
-                            source_type, source_ref, notes, created_at, updated_at
-                        ) VALUES (
-                            :keyword, :normalized_keyword, :group_name, :enabled, :record_status,
-                            :source_type, :source_ref, :notes, :created_at, :updated_at
-                        )
-                        """,
-                        payload,
-                    )
+                    """,
+                    payload,
+                )
                 conn.commit()
                 return record.model_copy(
                     update={
@@ -937,44 +912,23 @@ class DiscoveryStore:
                 )
 
             payload["id"] = record.id
-            if table_name == "discovery_blacklist_keywords":
-                conn.execute(
-                    """
-                    UPDATE discovery_blacklist_keywords
-                    SET keyword = :keyword,
-                        normalized_keyword = :normalized_keyword,
-                        group_name = :group_name,
-                        enabled = :enabled,
-                        record_status = :record_status,
-                        source_type = :source_type,
-                        source_ref = :source_ref,
-                        search_behavior = :search_behavior,
-                        score_behavior = :score_behavior,
-                        notes = :notes,
-                        created_at = :created_at,
-                        updated_at = :updated_at
-                    WHERE id = :id
-                    """,
-                    payload,
-                )
-            else:
-                conn.execute(
-                    """
-                    UPDATE discovery_seed_keywords
-                    SET keyword = :keyword,
-                        normalized_keyword = :normalized_keyword,
-                        group_name = :group_name,
-                        enabled = :enabled,
-                        record_status = :record_status,
-                        source_type = :source_type,
-                        source_ref = :source_ref,
-                        notes = :notes,
-                        created_at = :created_at,
-                        updated_at = :updated_at
-                    WHERE id = :id
-                    """,
-                    payload,
-                )
+            conn.execute(
+                f"""
+                UPDATE {table_name}
+                SET keyword = :keyword,
+                    normalized_keyword = :normalized_keyword,
+                    group_name = :group_name,
+                    enabled = :enabled,
+                    record_status = :record_status,
+                    source_type = :source_type,
+                    source_ref = :source_ref,
+                    notes = :notes,
+                    created_at = :created_at,
+                    updated_at = :updated_at
+                WHERE id = :id
+                """,
+                payload,
+            )
             conn.commit()
         return record.model_copy(update={"normalized_keyword": payload["normalized_keyword"]})
 
@@ -1071,7 +1025,6 @@ class DiscoveryStore:
         notes: str | None,
         source_ref: str | None,
         model_cls,
-        extra_fields: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         lines = str(text or "").splitlines()
         seen: set[str] = set()
@@ -1104,8 +1057,6 @@ class DiscoveryStore:
                     "created_at": _iso(datetime.now().astimezone()),
                     "updated_at": _iso(datetime.now().astimezone()),
                 }
-                if extra_fields:
-                    payload.update(extra_fields)
 
                 exists = conn.execute(
                     f"SELECT 1 FROM {table_name} WHERE normalized_keyword = ? AND group_name = ? LIMIT 1",
@@ -1115,34 +1066,18 @@ class DiscoveryStore:
                     ignored_existing += 1
                     continue
 
-                if table_name == "discovery_blacklist_keywords":
-                    cursor = conn.execute(
-                        """
-                        INSERT INTO discovery_blacklist_keywords (
-                            keyword, normalized_keyword, group_name, enabled, record_status,
-                            source_type, source_ref, search_behavior, score_behavior,
-                            notes, created_at, updated_at
-                        ) VALUES (
-                            :keyword, :normalized_keyword, :group_name, :enabled, :record_status,
-                            :source_type, :source_ref, :search_behavior, :score_behavior,
-                            :notes, :created_at, :updated_at
-                        )
-                        """,
-                        payload,
+                cursor = conn.execute(
+                    f"""
+                    INSERT INTO {table_name} (
+                        keyword, normalized_keyword, group_name, enabled, record_status,
+                        source_type, source_ref, notes, created_at, updated_at
+                    ) VALUES (
+                        :keyword, :normalized_keyword, :group_name, :enabled, :record_status,
+                        :source_type, :source_ref, :notes, :created_at, :updated_at
                     )
-                else:
-                    cursor = conn.execute(
-                        """
-                        INSERT INTO discovery_seed_keywords (
-                            keyword, normalized_keyword, group_name, enabled, record_status,
-                            source_type, source_ref, notes, created_at, updated_at
-                        ) VALUES (
-                            :keyword, :normalized_keyword, :group_name, :enabled, :record_status,
-                            :source_type, :source_ref, :notes, :created_at, :updated_at
-                        )
-                        """,
-                        payload,
-                    )
+                    """,
+                    payload,
+                )
                 created_ids.append(int(cursor.lastrowid))
 
             conn.commit()
@@ -1277,25 +1212,19 @@ def _row_to_seller(row) -> DiscoveryCandidateSeller:
 
 
 def _row_to_keyword(row, model_cls):
-    payload = {
-        "id": row["id"],
-        "keyword": row["keyword"],
-        "normalized_keyword": row["normalized_keyword"],
-        "group_name": row["group_name"],
-        "enabled": bool(row["enabled"]),
-        "record_status": row["record_status"],
-        "source_type": row["source_type"],
-        "source_ref": row["source_ref"],
-        "notes": row["notes"],
-        "created_at": _parse_datetime(row["created_at"]),
-        "updated_at": _parse_datetime(row["updated_at"]),
-    }
-    keys = set(row.keys())
-    if "search_behavior" in keys:
-        payload["search_behavior"] = row["search_behavior"]
-    if "score_behavior" in keys:
-        payload["score_behavior"] = row["score_behavior"]
-    return model_cls(**payload)
+    return model_cls(
+        id=row["id"],
+        keyword=row["keyword"],
+        normalized_keyword=row["normalized_keyword"],
+        group_name=row["group_name"],
+        enabled=bool(row["enabled"]),
+        record_status=row["record_status"],
+        source_type=row["source_type"],
+        source_ref=row["source_ref"],
+        notes=row["notes"],
+        created_at=_parse_datetime(row["created_at"]),
+        updated_at=_parse_datetime(row["updated_at"]),
+    )
 
 
 def _row_to_pending_keyword(row) -> DiscoveryPendingKeyword:

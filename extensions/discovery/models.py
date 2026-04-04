@@ -48,16 +48,6 @@ class DiscoveryKeywordSource(str, Enum):
     IMPORT = "import"
 
 
-class DiscoveryBlacklistSearchBehavior(str, Enum):
-    EXCLUDE = "exclude"
-    DEPRIORITIZE = "deprioritize"
-
-
-class DiscoveryBlacklistScoreBehavior(str, Enum):
-    REJECT = "reject"
-    PENALIZE = "penalize"
-
-
 class DiscoveryBaseModel(BaseModel):
     model_config = ConfigDict(use_enum_values=True, extra="ignore")
 
@@ -241,8 +231,7 @@ class DiscoverySeedKeyword(DiscoveryKeywordRecord):
 
 
 class DiscoveryBlacklistKeyword(DiscoveryKeywordRecord):
-    search_behavior: DiscoveryBlacklistSearchBehavior = DiscoveryBlacklistSearchBehavior.EXCLUDE
-    score_behavior: DiscoveryBlacklistScoreBehavior = DiscoveryBlacklistScoreBehavior.REJECT
+    pass
 
 
 class DiscoveryPendingKeyword(DiscoveryKeywordRecord):

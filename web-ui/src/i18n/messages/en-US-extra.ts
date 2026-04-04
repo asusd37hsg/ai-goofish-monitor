@@ -20,9 +20,7 @@ const enUSExtra = {
     blacklistCreate: 'Create Blacklist Keyword',
     blacklistEdit: 'Edit Blacklist Keyword',
     blacklistImport: 'Import Blacklist Keywords',
-    blacklistFormDescription: 'Blacklist keywords also store search and scoring behavior fields.',
-    blacklistSearchBehavior: 'Search Behavior',
-    blacklistScoreBehavior: 'Score Behavior',
+    blacklistFormDescription: 'Stage 1 only uses enabled blacklist keywords for direct rejection. A match is ignored when a negation phrase appears immediately before the keyword.',
     importDescription: 'Import format is UTF-8 plain text with one keyword per line. Empty lines are skipped.',
     importPlaceholder: 'One keyword per line, for example:\nsoftware pack\ncourseware\nresource bundle',
     deleteTitle: 'Delete Record',
@@ -166,7 +164,6 @@ const enUSExtra = {
       group: 'Group',
       enabled: 'Enabled',
       notes: 'Notes',
-      behavior: 'Behavior',
       actions: 'Actions',
     },
     toasts: {

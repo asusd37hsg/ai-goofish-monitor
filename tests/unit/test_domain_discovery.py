@@ -1,7 +1,5 @@
 from extensions.discovery.config import DiscoveryConfig
 from extensions.discovery.models import (
-    DiscoveryBlacklistScoreBehavior,
-    DiscoveryBlacklistSearchBehavior,
     DiscoveryBlacklistKeyword,
     DiscoveryCandidateItem,
     DiscoveryCandidateSeller,
@@ -66,16 +64,10 @@ def test_discovery_keyword_records_normalize_keyword():
     assert pending.normalized_keyword == "资料包"
 
 
-def test_blacklist_keyword_supports_behavior_fields():
-    blacklist = DiscoveryBlacklistKeyword(
-        keyword="激活码",
-        group_name="默认排除词",
-        search_behavior=DiscoveryBlacklistSearchBehavior.DEPRIORITIZE,
-        score_behavior=DiscoveryBlacklistScoreBehavior.PENALIZE,
-    )
-
-    assert blacklist.search_behavior == DiscoveryBlacklistSearchBehavior.DEPRIORITIZE
-    assert blacklist.score_behavior == DiscoveryBlacklistScoreBehavior.PENALIZE
+def test_blacklist_keyword_supports_minimal_payload():
+    blacklist = DiscoveryBlacklistKeyword(keyword="激活码", group_name="默认排除词")
+    assert blacklist.keyword == "激活码"
+    assert blacklist.group_name == "默认排除词"
 
 
 def test_discovery_models_accept_minimal_payloads():

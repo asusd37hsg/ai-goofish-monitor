@@ -451,7 +451,7 @@ async def test_seller_miner_ai_schema_failures_are_recoverable():
     miner = DiscoverySellerMiner(store=store, crawler=crawler, ai_bridge=AlwaysInvalidSellerAIBridge())
     updated_job = await miner.expand_job_sellers(
         job=job,
-        config=DiscoveryConfig(ai={"max_retries": 1, "max_consecutive_failures": 99, "max_failure_rate_percent": 100}),
+        config=DiscoveryConfig(ai={"max_retries": 10, "max_consecutive_failures": 99, "max_failure_rate_percent": 100}),
         runtime_state=DiscoveryJobRuntimeState(),
         on_job_updated=lambda next_job: _persist_job(store, next_job),
     )

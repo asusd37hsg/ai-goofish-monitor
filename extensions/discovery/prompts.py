@@ -46,8 +46,6 @@ def build_discovery_ai_prompt(
 
 Stage1 初筛：
 - decision: {stage1_result.decision}
-- positive_terms: {stage1_result.matched_positive_terms}
-- negative_terms: {stage1_result.matched_negative_terms}
 - blacklist_matches: {[match.model_dump(mode='json') for match in stage1_result.blacklist_matches]}
 
 判定标准：
