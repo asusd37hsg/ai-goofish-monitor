@@ -144,6 +144,7 @@ class DiscoveryStore:
             "seller_count": job.seller_count,
             "runtime_summary_json": _dump_json(normalize_runtime_summary(job.runtime_summary)),
             "config_snapshot_json": _dump_json(job.config_snapshot),
+            "config_overrides_snapshot_json": _dump_json(job.config_overrides_snapshot),
             "seed_keywords_snapshot_json": _dump_json(job.seed_keywords_snapshot),
             "error_message": job.error_message,
             "started_at": _iso(job.started_at),
@@ -158,11 +159,13 @@ class DiscoveryStore:
                     """
                     INSERT INTO discovery_jobs (
                         job_id, job_name, group_name, status, seed_count, candidate_count,
-                        seller_count, runtime_summary_json, config_snapshot_json, seed_keywords_snapshot_json,
+                        seller_count, runtime_summary_json, config_snapshot_json, config_overrides_snapshot_json,
+                        seed_keywords_snapshot_json,
                         error_message, started_at, paused_at, finished_at, created_at, updated_at
                     ) VALUES (
                         :job_id, :job_name, :group_name, :status, :seed_count, :candidate_count,
-                        :seller_count, :runtime_summary_json, :config_snapshot_json, :seed_keywords_snapshot_json,
+                        :seller_count, :runtime_summary_json, :config_snapshot_json, :config_overrides_snapshot_json,
+                        :seed_keywords_snapshot_json,
                         :error_message, :started_at, :paused_at, :finished_at, :created_at, :updated_at
                     )
                     """,
@@ -183,6 +186,7 @@ class DiscoveryStore:
                     seller_count = :seller_count,
                     runtime_summary_json = :runtime_summary_json,
                     config_snapshot_json = :config_snapshot_json,
+                    config_overrides_snapshot_json = :config_overrides_snapshot_json,
                     seed_keywords_snapshot_json = :seed_keywords_snapshot_json,
                     error_message = :error_message,
                     started_at = :started_at,
@@ -1201,6 +1205,7 @@ def _row_to_job(row) -> DiscoveryJob:
         seller_count=row["seller_count"],
         runtime_summary=normalize_runtime_summary(_load_json(row["runtime_summary_json"], {})),
         config_snapshot=_load_json(row["config_snapshot_json"], {}),
+        config_overrides_snapshot=_load_json(row["config_overrides_snapshot_json"], {}),
         seed_keywords_snapshot=_load_json(row["seed_keywords_snapshot_json"], []),
         error_message=row["error_message"],
         started_at=_parse_datetime(row["started_at"]),

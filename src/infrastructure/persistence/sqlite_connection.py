@@ -189,18 +189,34 @@ def _build_backup_table_name(conn: sqlite3.Connection, table_name: str) -> str:
     return candidate
 
 
-def _ensure_discovery_jobs_runtime_summary_column(conn: sqlite3.Connection) -> None:
-    table_name = "discovery_jobs"
+def _ensure_table_column(
+    conn: sqlite3.Connection,
+    *,
+    table_name: str,
+    column_name: str,
+    definition_sql: str,
+) -> None:
     if not _table_exists(conn, table_name):
         return
     existing_columns = _list_table_columns(conn, table_name)
-    if "runtime_summary_json" in existing_columns:
+    if column_name in existing_columns:
         return
-    conn.execute(
-        """
-        ALTER TABLE discovery_jobs
-        ADD COLUMN runtime_summary_json TEXT NOT NULL DEFAULT '{}'
-        """
+    conn.execute(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {definition_sql}")
+
+
+def _ensure_discovery_jobs_additive_columns(conn: sqlite3.Connection) -> None:
+    table_name = "discovery_jobs"
+    _ensure_table_column(
+        conn,
+        table_name=table_name,
+        column_name="runtime_summary_json",
+        definition_sql="TEXT NOT NULL DEFAULT '{}'",
+    )
+    _ensure_table_column(
+        conn,
+        table_name=table_name,
+        column_name="config_overrides_snapshot_json",
+        definition_sql="TEXT NOT NULL DEFAULT '{}'",
     )
 
 
@@ -228,7 +244,7 @@ def _migrate_incompatible_discovery_tables(conn: sqlite3.Connection) -> None:
 
 
 def init_schema(conn: sqlite3.Connection) -> None:
-    _ensure_discovery_jobs_runtime_summary_column(conn)
+    _ensure_discovery_jobs_additive_columns(conn)
     _migrate_incompatible_discovery_tables(conn)
     for statement in SCHEMA_STATEMENTS:
         conn.execute(statement)

@@ -49,6 +49,22 @@ def test_discovery_schema_bootstrap_creates_tables():
     shutil.rmtree(workspace, ignore_errors=True)
 
 
+def test_discovery_schema_bootstrap_adds_job_config_override_snapshot_column():
+    workspace = _build_workspace("schema-job-overrides-column")
+    db_path = workspace / "app.sqlite3"
+
+    bootstrap_sqlite_storage(str(db_path))
+
+    with sqlite_connection(str(db_path)) as conn:
+        columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(discovery_jobs)").fetchall()
+        }
+
+    assert "config_overrides_snapshot_json" in columns
+    shutil.rmtree(workspace, ignore_errors=True)
+
+
 def test_discovery_store_can_insert_query_and_delete_records():
     workspace = _build_workspace("store-crud")
     db_path = workspace / "app.sqlite3"
@@ -61,6 +77,7 @@ def test_discovery_store_can_insert_query_and_delete_records():
             status=DiscoveryJobStatus.QUEUED,
             runtime_summary={"search_items_seen": 3, "reject_reasons": {"stage1": {"blacklist exclude: 激活码": 1}}},
             config_snapshot={"threshold": 70},
+            config_overrides_snapshot={"limits": {"pages_per_seed": 2}},
             seed_keywords_snapshot=["影视", "资料"],
         )
     )
@@ -111,6 +128,7 @@ def test_discovery_store_can_insert_query_and_delete_records():
     assert loaded_job.seed_keywords_snapshot == ["影视", "资料"]
     assert loaded_job.runtime_summary["search_items_seen"] == 3
     assert loaded_job.runtime_summary["reject_reasons"]["stage1"]["blacklist exclude: 激活码"] == 1
+    assert loaded_job.config_overrides_snapshot == {"limits": {"pages_per_seed": 2}}
     assert len(store.list_candidates(job_id="job-1")) == 1
     assert len(store.list_sellers(job_id="job-1")) == 1
     assert len(store.list_seed_keywords()) == 1

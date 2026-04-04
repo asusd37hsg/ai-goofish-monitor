@@ -169,6 +169,7 @@ export interface DiscoveryJob {
   seller_count: number;
   runtime_summary: DiscoveryRuntimeSummary;
   config_snapshot: Record<string, unknown>;
+  config_overrides_snapshot: Record<string, unknown>;
   seed_keywords_snapshot: string[];
   error_message?: string | null;
   started_at?: string | null;

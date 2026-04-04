@@ -22,6 +22,7 @@ def test_discovery_job_defaults_group_name_and_status():
     assert job.status == DiscoveryJobStatus.QUEUED
     assert job.seed_count == 0
     assert job.runtime_summary["search_items_seen"] == 0
+    assert job.config_overrides_snapshot == {}
 
 
 def test_discovery_job_status_transition_flow():

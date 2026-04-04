@@ -28,7 +28,10 @@ def test_discovery_frontend_route_sidebar_and_api_files_exist():
     assert "/api/ext/discovery/jobs/" in discovery_api
     assert "/sellers" in discovery_api
     assert "/pending-keywords" in discovery_api
+    assert "/api/ext/discovery/config" in discovery_api
+    assert "updateDiscoveryConfig" in discovery_api
     assert "DiscoverySellerList" in discovery_view
+    assert "DiscoveryConfigPanel" in discovery_view
 
 
 def test_discovery_frontend_polling_and_job_actions_are_consistent():
@@ -82,6 +85,26 @@ def test_discovery_frontend_types_include_new_scoring_and_evidence_fields():
     assert "ai_request_fail_count" in discovery_types
     assert "ai_schema_invalid_count" in discovery_types
     assert "seller_ai_schema_invalid_count" in discovery_types
+    assert "config_overrides_snapshot" in discovery_types
+
+
+def test_discovery_frontend_config_panel_wires_global_config_save_and_reset():
+    discovery_view = read_repo_file("web-ui/src/views/DiscoveryView.vue")
+    discovery_panel = read_repo_file("web-ui/src/components/discovery/DiscoveryConfigPanel.vue")
+    zh_extra = read_repo_file("web-ui/src/i18n/messages/zh-CN-extra.ts")
+
+    assert "getDiscoveryConfig" in discovery_view
+    assert "loadDiscoveryConfigState" in discovery_view
+    assert "saveDiscoveryConfigForm" in discovery_view
+    assert "resetDiscoveryConfigForm" in discovery_view
+    assert "updateDiscoveryConfig" in discovery_view
+    assert ":config=\"discoveryConfig\"" in discovery_view
+    assert "candidate_item_score_min" in discovery_panel
+    assert "seller_mining_source_score_min" in discovery_panel
+    assert "candidate_seller_score_min" in discovery_panel
+    assert "max_seller_items_to_scan" in discovery_panel
+    assert "max_consecutive_failures" in discovery_panel
+    assert "configSaved" in zh_extra
 
 
 def test_discovery_frontend_files_do_not_reference_removed_item_scoring_fields():

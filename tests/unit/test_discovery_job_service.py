@@ -183,6 +183,139 @@ async def test_job_service_create_start_and_list_candidates():
 
 
 @pytest.mark.asyncio
+async def test_job_service_create_persists_config_override_snapshot():
+    workspace = _build_workspace('job-config-overrides')
+    db_path = workspace / 'app.sqlite3'
+    store = DiscoveryStore(str(db_path))
+    store.save_seed_keyword(DiscoverySeedKeyword(keyword='外贸邮箱软件', group_name='默认种子', enabled=True))
+    service = DiscoveryJobService(
+        store=store,
+        config_loader=lambda: DiscoveryConfig(),
+        crawler_factory=FakeCrawler,
+        ai_bridge_factory=FakeAIBridge,
+    )
+
+    job = service.create_job(
+        name='job-config-overrides',
+        config_overrides={'limits': {'pages_per_seed': 3, 'max_candidates_per_seed': 9}},
+    )
+
+    loaded = service.get_job(job.job_id)
+    assert loaded.config_overrides_snapshot == {'limits': {'pages_per_seed': 3, 'max_candidates_per_seed': 9}}
+    assert loaded.config_snapshot['limits']['pages_per_seed'] == 3
+    assert loaded.config_snapshot['limits']['max_candidates_per_seed'] == 9
+    shutil.rmtree(workspace, ignore_errors=True)
+
+
+@pytest.mark.asyncio
+async def test_start_job_refreshes_queued_job_snapshot_from_latest_global_config_plus_overrides():
+    workspace = _build_workspace('job-refresh-config-on-start')
+    db_path = workspace / 'app.sqlite3'
+    store = DiscoveryStore(str(db_path))
+    store.save_seed_keyword(DiscoverySeedKeyword(keyword='外贸邮箱软件', group_name='默认种子', enabled=True))
+
+    current_config = DiscoveryConfig(
+        thresholds={'candidate_item_score_min': 75, 'candidate_seller_score_min': 80, 'seller_mining_source_score_min': 90},
+        limits={'pages_per_seed': 1, 'max_candidates_per_seed': 100, 'max_seller_items_to_scan': 50},
+    )
+
+    def load_current_config():
+        return current_config
+
+    service = DiscoveryJobService(
+        store=store,
+        config_loader=load_current_config,
+        crawler_factory=FakeCrawler,
+        ai_bridge_factory=FakeAIBridge,
+    )
+
+    job = service.create_job(
+        name='job-refresh-config-on-start',
+        config_overrides={'limits': {'pages_per_seed': 5, 'max_candidates_per_seed': 7}},
+    )
+    created = service.get_job(job.job_id)
+    assert created.config_snapshot['thresholds']['candidate_item_score_min'] == 75
+    assert created.config_snapshot['limits']['pages_per_seed'] == 5
+    assert created.config_snapshot['limits']['max_candidates_per_seed'] == 7
+
+    current_config = DiscoveryConfig(
+        thresholds={'candidate_item_score_min': 88, 'candidate_seller_score_min': 84, 'seller_mining_source_score_min': 92},
+        limits={'pages_per_seed': 2, 'max_candidates_per_seed': 20, 'max_seller_items_to_scan': 99},
+    )
+
+    started = await service.start_job(job.job_id)
+    assert started.status == 'running'
+    refreshed = service.get_job(job.job_id)
+    assert refreshed.config_snapshot['thresholds']['candidate_item_score_min'] == 88
+    assert refreshed.config_snapshot['thresholds']['candidate_seller_score_min'] == 84
+    assert refreshed.config_snapshot['thresholds']['seller_mining_source_score_min'] == 92
+    assert refreshed.config_snapshot['limits']['pages_per_seed'] == 5
+    assert refreshed.config_snapshot['limits']['max_candidates_per_seed'] == 7
+    assert refreshed.config_snapshot['limits']['max_seller_items_to_scan'] == 99
+    await asyncio.sleep(0.2)
+    shutil.rmtree(workspace, ignore_errors=True)
+
+
+@pytest.mark.asyncio
+async def test_resume_job_keeps_existing_snapshot_without_reloading_global_config():
+    workspace = _build_workspace('job-resume-keeps-config')
+    db_path = workspace / 'app.sqlite3'
+    store = DiscoveryStore(str(db_path))
+    store.save_seed_keyword(DiscoverySeedKeyword(keyword='外贸邮箱软件', group_name='默认种子', enabled=True))
+
+    current_config = DiscoveryConfig(thresholds={'candidate_item_score_min': 76})
+
+    def load_current_config():
+        return current_config
+
+    service = DiscoveryJobService(
+        store=store,
+        config_loader=load_current_config,
+        crawler_factory=FakeCrawler,
+        ai_bridge_factory=FakeAIBridge,
+    )
+
+    class SlowCrawler(FakeCrawler):
+        async def iter_search_pages(self, *, keyword: str, max_pages: int):
+            for page_index in range(1, max_pages + 1):
+                yield DiscoverySearchPage(
+                    source_keyword=keyword,
+                    page_index=page_index,
+                    items=[
+                        DiscoverySearchItem(
+                            source_keyword=keyword,
+                            page_index=page_index,
+                            item_id=f'{keyword}-slow-{page_index}',
+                            title='Hashcat GUI 软件',
+                            price=12.0,
+                            price_text='¥12',
+                            wants_count=0,
+                            seller_nickname='seller-a',
+                            item_url='https://www.goofish.com/item/slow',
+                        )
+                    ],
+                )
+                await asyncio.sleep(0.2)
+
+    job = service.create_job(name='job-resume-keeps-config')
+    service._crawler_factory = SlowCrawler
+    await service.start_job(job.job_id)
+    await asyncio.sleep(0.05)
+    paused = await service.pause_job(job.job_id)
+    assert paused.status == 'paused'
+    before_resume = service.get_job(job.job_id)
+    assert before_resume.config_snapshot['thresholds']['candidate_item_score_min'] == 76
+
+    current_config = DiscoveryConfig(thresholds={'candidate_item_score_min': 92})
+    resumed = await service.resume_job(job.job_id)
+    assert resumed.status == 'running'
+    after_resume = service.get_job(job.job_id)
+    assert after_resume.config_snapshot['thresholds']['candidate_item_score_min'] == 76
+    await runtime_registry.unregister(job.job_id)
+    shutil.rmtree(workspace, ignore_errors=True)
+
+
+@pytest.mark.asyncio
 async def test_job_service_does_not_filter_out_low_search_wants_when_detail_is_valid():
     workspace = _build_workspace('job-low-search-wants')
     db_path = workspace / 'app.sqlite3'

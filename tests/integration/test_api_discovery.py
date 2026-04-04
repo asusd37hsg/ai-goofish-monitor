@@ -358,11 +358,13 @@ def test_discovery_job_api_flow():
         assert job["job_name"] == "job-api"
         assert "runtime_summary" in job
         assert job["runtime_summary"]["search_items_seen"] == 0
+        assert job["config_overrides_snapshot"] == {"limits": {"pages_per_seed": 1, "max_candidates_per_seed": 5}}
 
         jobs = client.get("/api/ext/discovery/jobs")
         assert jobs.status_code == 200
         assert len(jobs.json()) == 1
         assert "runtime_summary" in jobs.json()[0]
+        assert jobs.json()[0]["config_overrides_snapshot"] == {"limits": {"pages_per_seed": 1, "max_candidates_per_seed": 5}}
 
         candidates = client.get(f"/api/ext/discovery/jobs/{job['job_id']}/candidates")
         assert candidates.status_code == 200

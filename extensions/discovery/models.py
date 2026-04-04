@@ -73,6 +73,7 @@ class DiscoveryJob(DiscoveryBaseModel):
     seller_count: int = Field(default=0, ge=0)
     runtime_summary: dict[str, Any] = Field(default_factory=new_runtime_summary)
     config_snapshot: dict[str, Any] = Field(default_factory=dict)
+    config_overrides_snapshot: dict[str, Any] = Field(default_factory=dict)
     seed_keywords_snapshot: list[str] = Field(default_factory=list)
     error_message: str | None = None
     started_at: datetime | None = None

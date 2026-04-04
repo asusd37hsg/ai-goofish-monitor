@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dialog'
 import { toast } from '@/components/ui/toast'
 import DiscoveryCandidateList from '@/components/discovery/DiscoveryCandidateList.vue'
+import DiscoveryConfigPanel from '@/components/discovery/DiscoveryConfigPanel.vue'
 import DiscoveryJobPanel from '@/components/discovery/DiscoveryJobPanel.vue'
 import DiscoverySellerList from '@/components/discovery/DiscoverySellerList.vue'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -40,6 +41,7 @@ import {
   downloadSeedKeywordExport,
   extractDiscoveryCandidateKeywords,
   extractDiscoverySellerKeywords,
+  getDiscoveryConfig,
   importPendingKeywordToSeeds,
   importBlacklistKeywords,
   importSeedKeywords,
@@ -59,6 +61,7 @@ import {
   startDiscoveryJob,
   stopDiscoveryJob,
   updateDiscoveryCandidate,
+  updateDiscoveryConfig,
   updateDiscoverySeller,
   updatePendingKeyword,
   updateBlacklistKeyword,
@@ -71,6 +74,7 @@ import type {
   DiscoveryCandidateItem,
   DiscoveryCandidateSortBy,
   DiscoveryCandidateSeller,
+  DiscoveryConfig,
   DiscoveryJob,
   DiscoveryJobCreateFormPayload,
   DiscoveryPendingKeyword,
@@ -92,6 +96,8 @@ const jobsLoading = ref(false)
 const candidatesLoading = ref(false)
 const sellersLoading = ref(false)
 const actionJobId = ref<string | null>(null)
+const discoveryConfigLoading = ref(false)
+const discoveryConfigSaving = ref(false)
 
 const seedKeywords = ref<DiscoverySeedKeywordRecord[]>([])
 const blacklistKeywords = ref<DiscoveryBlacklistKeywordRecord[]>([])
@@ -108,6 +114,8 @@ const allPendingKeywords = ref<DiscoveryPendingKeyword[]>([])
 const pendingKeywordGroups = ref<string[]>([])
 const pendingKeywordGroupFilter = ref('')
 const selectedPendingKeywordIds = ref<number[]>([])
+const discoveryConfig = ref<DiscoveryConfig | null>(null)
+const savedDiscoveryConfig = ref<DiscoveryConfig | null>(null)
 
 const seedGroupFilter = ref('')
 const blacklistGroupFilter = ref('')
@@ -224,6 +232,10 @@ const selectedJob = computed(() => {
 function normalizeErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message
   return String(error)
+}
+
+function cloneDiscoveryConfig(config: DiscoveryConfig): DiscoveryConfig {
+  return JSON.parse(JSON.stringify(config)) as DiscoveryConfig
 }
 
 function toEnabledValue(filter: EnabledFilter): boolean | null {
@@ -374,10 +386,22 @@ async function loadPendingKeywords(jobId: string | null = selectedJobId.value) {
   selectedPendingKeywordIds.value = selectedPendingKeywordIds.value.filter((id) => items.some((item) => item.id === id))
 }
 
+async function loadDiscoveryConfigState() {
+  discoveryConfigLoading.value = true
+  try {
+    const nextConfig = await getDiscoveryConfig()
+    discoveryConfig.value = cloneDiscoveryConfig(nextConfig)
+    savedDiscoveryConfig.value = cloneDiscoveryConfig(nextConfig)
+  } finally {
+    discoveryConfigLoading.value = false
+  }
+}
+
 async function refreshAll() {
   loading.value = true
   try {
     await Promise.all([
+      loadDiscoveryConfigState(),
       loadGroups(),
       loadSeedKeywords(),
       loadBlacklistKeywords(),
@@ -716,6 +740,26 @@ async function runJobAction(job: DiscoveryJob, action: JobAction) {
   }
 }
 
+function resetDiscoveryConfigForm() {
+  if (!savedDiscoveryConfig.value) return
+  discoveryConfig.value = cloneDiscoveryConfig(savedDiscoveryConfig.value)
+}
+
+async function saveDiscoveryConfigForm() {
+  if (!discoveryConfig.value) return
+  discoveryConfigSaving.value = true
+  try {
+    const saved = await updateDiscoveryConfig(discoveryConfig.value)
+    discoveryConfig.value = cloneDiscoveryConfig(saved)
+    savedDiscoveryConfig.value = cloneDiscoveryConfig(saved)
+    toast({ title: t('discovery.toasts.configSaved') })
+  } catch (error) {
+    toast({ title: t('common.error'), description: normalizeErrorMessage(error), variant: 'destructive' })
+  } finally {
+    discoveryConfigSaving.value = false
+  }
+}
+
 async function confirmDiscoveryJobDelete() {
   if (!discoveryJobDeleteTarget.value) return
   const jobId = discoveryJobDeleteTarget.value.job_id
@@ -917,6 +961,14 @@ onMounted(refreshAll)
       @resume="(job) => runJobAction(job, 'resume')"
       @stop="(job) => runJobAction(job, 'stop')"
       @delete="openDiscoveryJobDeleteDialog"
+    />
+
+    <DiscoveryConfigPanel
+      :config="discoveryConfig"
+      :is-loading="discoveryConfigLoading"
+      :is-saving="discoveryConfigSaving"
+      @save="saveDiscoveryConfigForm"
+      @reset="resetDiscoveryConfigForm"
     />
 
     <DiscoveryCandidateList

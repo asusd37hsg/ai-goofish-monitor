@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 import uuid
 from collections.abc import Callable
+from copy import deepcopy
 from typing import Any
 
 from extensions.discovery.ai_errors import DiscoveryAIError
@@ -49,6 +50,7 @@ class DiscoveryJobService:
             job_name=job_name,
             group_name=job_name,
             config_snapshot=config.model_dump(mode='json'),
+            config_overrides_snapshot=deepcopy(config_overrides or {}),
             seed_keywords_snapshot=[seed.keyword for seed in seed_keywords],
             seed_count=len(seed_keywords),
         )
@@ -96,7 +98,18 @@ class DiscoveryJobService:
                 return self._store.save_job(resumed)
             raise ValueError(f'Discovery job already running: {job_id}')
 
-        config = DiscoveryConfig(**job.config_snapshot)
+        if job.status == DiscoveryJobStatus.QUEUED:
+            config = self._merge_config(job.config_overrides_snapshot)
+            job = self._store.save_job(
+                job.model_copy(
+                    update={
+                        "config_snapshot": config.model_dump(mode='json'),
+                        "updated_at": utc_now(),
+                    }
+                )
+            )
+        else:
+            config = DiscoveryConfig(**job.config_snapshot)
         seeds = self._list_enabled_seeds(job.seed_keywords_snapshot)
         if not seeds:
             return self._fail_job_startup(job, 'Discovery job has no enabled seed keywords.')

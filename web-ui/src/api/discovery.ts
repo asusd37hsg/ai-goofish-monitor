@@ -51,6 +51,14 @@ export async function getDiscoveryConfig(): Promise<DiscoveryConfig> {
   return await http('/api/ext/discovery/config')
 }
 
+export async function updateDiscoveryConfig(payload: DiscoveryConfig): Promise<DiscoveryConfig> {
+  return await http('/api/ext/discovery/config', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+}
+
 export async function listSeedKeywords(params?: {
   group_name?: string;
   enabled?: boolean | null;
