@@ -429,6 +429,7 @@ def test_discovery_review_api_flow():
                 title="外贸邮箱软件 Professional Edition",
                 description="全球 B2B 邮箱实时抓取，支持导出 CSV/Excel。",
                 item_id="candidate-1",
+                item_url="https://www.goofish.com/item?id=candidate-1",
                 seller_id="seller-1",
                 seller_nickname="seller-a",
                 score_total=90,
@@ -455,6 +456,11 @@ def test_discovery_review_api_flow():
         )
         assert candidate_update.status_code == 200
         assert candidate_update.json()["group_name"] == "人工商品组"
+        assert candidate_update.json()["item_url"] == "https://www.goofish.com/item?id=candidate-1"
+
+        candidate_list = client.get(f"/api/ext/discovery/jobs/{job['job_id']}/candidates")
+        assert candidate_list.status_code == 200
+        assert candidate_list.json()[0]["item_url"] == "https://www.goofish.com/item?id=candidate-1"
 
         candidate_groups = client.get(f"/api/ext/discovery/jobs/{job['job_id']}/candidate-groups")
         assert candidate_groups.status_code == 200

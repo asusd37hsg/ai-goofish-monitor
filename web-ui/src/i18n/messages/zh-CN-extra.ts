@@ -94,6 +94,7 @@ const zhCNExtra = {
       wants: '想要',
       views: '浏览',
       feedback: '评价数',
+      openItem: '打开商品页',
       sourceKeyword: '来源种子词',
       summary: '系统摘要',
       extractKeywords: '提取关键词',

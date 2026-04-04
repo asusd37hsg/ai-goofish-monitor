@@ -94,6 +94,7 @@ const enUSExtra = {
       wants: 'Wants',
       views: 'Views',
       feedback: 'Feedback',
+      openItem: 'Open Item Page',
       sourceKeyword: 'Source Seed',
       summary: 'Summary',
       extractKeywords: 'Extract Keywords',

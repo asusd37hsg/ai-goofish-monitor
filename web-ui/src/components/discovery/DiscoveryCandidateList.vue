@@ -244,6 +244,17 @@ function sellerHistorySummary(candidate: DiscoveryCandidateItem): string {
               </div>
 
               <div class="flex flex-wrap gap-2">
+                <Button
+                  v-if="candidate.item_url"
+                  as="a"
+                  :href="candidate.item_url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  size="sm"
+                  variant="outline"
+                >
+                  {{ t('discovery.candidates.openItem') }}
+                </Button>
                 <Button size="sm" variant="outline" @click="toggleExpand(candidate)">
                   {{ expandedId === candidate.id ? t('common.collapse') : t('common.expand') }}
                 </Button>

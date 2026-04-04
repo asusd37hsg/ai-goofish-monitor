@@ -100,9 +100,16 @@ def test_discovery_frontend_files_do_not_reference_removed_item_scoring_fields()
 def test_discovery_candidate_list_renders_stage_filter_sections_and_hard_filter_reason():
     candidate_list = read_repo_file("web-ui/src/components/discovery/DiscoveryCandidateList.vue")
     zh_extra = read_repo_file("web-ui/src/i18n/messages/zh-CN-extra.ts")
+    en_extra = read_repo_file("web-ui/src/i18n/messages/en-US-extra.ts")
     helper = read_repo_file("web-ui/src/lib/discoveryFilters.ts")
 
     assert "buildCandidateDiscoveryFilters" in candidate_list
+    assert "candidate.item_url" in candidate_list
+    assert 'as="a"' in candidate_list
+    assert 'target="_blank"' in candidate_list
+    assert 'rel="noopener noreferrer"' in candidate_list
+    assert "openItem" in zh_extra
+    assert "openItem" in en_extra
     assert "candidateFilters(candidate).stage1" in candidate_list
     assert "candidateFilters(candidate).stage2" in candidate_list
     assert "filterStatusClass(item.status)" in candidate_list
