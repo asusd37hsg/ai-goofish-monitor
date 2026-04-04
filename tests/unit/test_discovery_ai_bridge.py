@@ -1,6 +1,8 @@
 import pytest
 
 from extensions.discovery.ai_bridge import DiscoveryAIBridge
+from extensions.discovery.ai_errors import DiscoveryAISchemaError
+from extensions.discovery.config import DiscoveryAISettings
 from extensions.discovery.types import (
     DiscoveryCopyableLevel,
     DiscoveryItemDetail,
@@ -63,6 +65,21 @@ class _BrokenBridgeMissingHardFilterReason(DiscoveryAIBridge):
         )
 
 
+class _FlakySchemaBridge(DiscoveryAIBridge):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._calls = 0
+
+    async def _request_json(self, prompt: str) -> str:  # noqa: ARG002
+        self._calls += 1
+        if self._calls == 1:
+            return '{"virtual_level":"clear"}'
+        return (
+            '{"virtual_level":"clear","copyable_level":"full",'
+            '"evidence":{"virtual":"证据A","copyable":"证据B"},"summary":"ok","hard_filter_reason":null}'
+        )
+
+
 @pytest.mark.asyncio
 async def test_ai_bridge_parses_required_json_fields_and_evidence():
     bridge = _FakeBridge(ai_client=object(), model_name='demo')
@@ -80,7 +97,7 @@ async def test_ai_bridge_parses_required_json_fields_and_evidence():
 @pytest.mark.asyncio
 async def test_ai_bridge_rejects_missing_evidence_object():
     bridge = _BrokenBridgeMissingEvidence(ai_client=object(), model_name='demo')
-    with pytest.raises(ValueError, match='missing evidence object'):
+    with pytest.raises(DiscoveryAISchemaError, match='missing evidence object'):
         await bridge.evaluate_item(
             search_item=DiscoverySearchItem(source_keyword='软件', page_index=1, title='测试软件'),
             item_detail=DiscoveryItemDetail(title='测试软件'),
@@ -91,7 +108,7 @@ async def test_ai_bridge_rejects_missing_evidence_object():
 @pytest.mark.asyncio
 async def test_ai_bridge_rejects_missing_nested_evidence_fields():
     bridge = _BrokenBridgeMissingEvidenceField(ai_client=object(), model_name='demo')
-    with pytest.raises(Exception):
+    with pytest.raises(DiscoveryAISchemaError):
         await bridge.evaluate_item(
             search_item=DiscoverySearchItem(source_keyword='软件', page_index=1, title='测试软件'),
             item_detail=DiscoveryItemDetail(title='测试软件'),
@@ -100,14 +117,20 @@ async def test_ai_bridge_rejects_missing_nested_evidence_fields():
 
 
 @pytest.mark.asyncio
-async def test_ai_bridge_rejects_missing_summary():
-    bridge = _BrokenBridgeMissingSummary(ai_client=object(), model_name='demo')
-    with pytest.raises(Exception):
-        await bridge.evaluate_item(
-            search_item=DiscoverySearchItem(source_keyword='软件', page_index=1, title='测试软件'),
-            item_detail=DiscoveryItemDetail(title='测试软件'),
-            stage1_result=DiscoveryStage1Result(decision=DiscoveryStage1Decision.NEED_DETAIL),
-        )
+async def test_ai_bridge_repairs_missing_summary_explicitly():
+    bridge = _BrokenBridgeMissingSummary(
+        ai_client=object(),
+        model_name='demo',
+        settings=DiscoveryAISettings(max_retries=1, allow_summary_repair=True),
+    )
+    result = await bridge.evaluate_item(
+        search_item=DiscoverySearchItem(source_keyword='软件', page_index=1, title='测试软件'),
+        item_detail=DiscoveryItemDetail(title='测试软件'),
+        stage1_result=DiscoveryStage1Result(decision=DiscoveryStage1Decision.NEED_DETAIL),
+    )
+    assert result.summary.startswith('判定结果：')
+    assert result.meta.get('repaired') is True
+    assert result.meta.get('repair_fields') == ['summary']
 
 
 @pytest.mark.asyncio
@@ -133,3 +156,19 @@ async def test_ai_bridge_defaults_missing_hard_filter_reason_to_none():
         stage1_result=DiscoveryStage1Result(decision=DiscoveryStage1Decision.NEED_DETAIL),
     )
     assert result.hard_filter_reason is None
+
+
+@pytest.mark.asyncio
+async def test_ai_bridge_retries_schema_failure_and_succeeds():
+    bridge = _FlakySchemaBridge(
+        ai_client=object(),
+        model_name='demo',
+        settings=DiscoveryAISettings(max_retries=2),
+    )
+    result = await bridge.evaluate_item(
+        search_item=DiscoverySearchItem(source_keyword='软件', page_index=1, title='测试软件'),
+        item_detail=DiscoveryItemDetail(title='测试软件'),
+        stage1_result=DiscoveryStage1Result(decision=DiscoveryStage1Decision.NEED_DETAIL),
+    )
+    assert result.summary == 'ok'
+

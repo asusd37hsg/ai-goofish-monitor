@@ -3,6 +3,13 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 
+from extensions.discovery.ai_errors import (
+    DiscoveryAIEmptyResponseError,
+    DiscoveryAIFailureThresholdExceededError,
+    DiscoveryAIJSONParseError,
+    DiscoveryAIRequestError,
+    DiscoveryAISchemaError,
+)
 from extensions.discovery.classifier import DiscoveryStage1Classifier, DiscoveryStage1Context
 from extensions.discovery.config import DiscoveryConfig
 from extensions.discovery.models import DiscoveryCandidateItem, DiscoveryJob, DiscoveryJobStatus, DiscoverySeedKeyword, utc_now
@@ -62,6 +69,9 @@ class DiscoveryOrchestrator:
         runtime_summary = normalize_runtime_summary(current_job.runtime_summary)
         current_job.runtime_summary = runtime_summary
         await on_job_updated(current_job)
+        ai_consecutive_failures = 0
+        ai_total_attempts = 0
+        ai_total_failures = 0
         try:
             await self._crawler.open()
             blacklist = self._store.list_blacklist_keywords(enabled=True)
@@ -92,11 +102,36 @@ class DiscoveryOrchestrator:
                                 record_reject_reason(search_summary_delta, 'detail_fetch', str(exc))
                                 continue
                             ai_reject_reason = None
-                            ai_result = await self._ai_bridge.evaluate_item(
-                                search_item=item,
-                                item_detail=detail,
-                                stage1_result=stage1_result,
-                            )
+                            try:
+                                ai_result = await self._ai_bridge.evaluate_item(
+                                    search_item=item,
+                                    item_detail=detail,
+                                    stage1_result=stage1_result,
+                                )
+                                ai_total_attempts += 1
+                                if ai_consecutive_failures > 0:
+                                    increment_runtime_counter(search_summary_delta, 'ai_retry_success_count')
+                                ai_consecutive_failures = 0
+                            except (DiscoveryAIRequestError, DiscoveryAIJSONParseError, DiscoveryAISchemaError) as exc:
+                                ai_total_attempts += 1
+                                ai_total_failures += 1
+                                ai_consecutive_failures += 1
+                                self._record_ai_runtime_failure(search_summary_delta, exc=exc)
+                                increment_runtime_counter(search_summary_delta, 'ai_skipped_item_count')
+                                self._assert_ai_failure_thresholds(
+                                    config=config,
+                                    total_attempts=ai_total_attempts,
+                                    total_failures=ai_total_failures,
+                                    consecutive_failures=ai_consecutive_failures,
+                                )
+                                continue
+                            if ai_result.meta.get('repaired'):
+                                increment_runtime_counter(search_summary_delta, 'ai_repair_success_count')
+                                record_reject_reason(
+                                    search_summary_delta,
+                                    'ai_runtime',
+                                    f"repaired fields: {','.join(str(v) for v in ai_result.meta.get('repair_fields', []))}",
+                                )
                             if ai_result.hard_filter_reason:
                                 ai_reject_reason = ai_result.hard_filter_reason
                             elif not ai_result.is_virtual:
@@ -264,6 +299,12 @@ class DiscoveryOrchestrator:
             current_job = current_job.transition_to(DiscoveryJobStatus.COMPLETED)
             current_job.candidate_count = self._store.count_candidates(job_id=current_job.job_id)
             current_job.runtime_summary = runtime_summary
+            warning_message = self._build_ai_warning_message(
+                runtime_summary=runtime_summary,
+                max_items=config.ai.warning_error_message_max_items,
+            )
+            if warning_message:
+                current_job.error_message = warning_message
             await on_job_updated(current_job)
             return current_job
         except Exception as exc:
@@ -281,6 +322,71 @@ class DiscoveryOrchestrator:
             raise
         finally:
             await self._crawler.close()
+
+    @staticmethod
+    def _record_ai_runtime_failure(summary: dict[str, object], *, exc: Exception) -> None:
+        if isinstance(exc, DiscoveryAIJSONParseError):
+            increment_runtime_counter(summary, 'ai_json_parse_fail_count')
+        elif isinstance(exc, DiscoveryAISchemaError):
+            increment_runtime_counter(summary, 'ai_schema_invalid_count')
+        elif isinstance(exc, DiscoveryAIRequestError):
+            if isinstance(exc, DiscoveryAIEmptyResponseError):
+                increment_runtime_counter(summary, 'ai_empty_response_count')
+            else:
+                increment_runtime_counter(summary, 'ai_request_fail_count')
+        else:
+            increment_runtime_counter(summary, 'ai_request_fail_count')
+        record_reject_reason(summary, 'ai_runtime', str(exc))
+
+    @staticmethod
+    def _assert_ai_failure_thresholds(
+        *,
+        config: DiscoveryConfig,
+        total_attempts: int,
+        total_failures: int,
+        consecutive_failures: int,
+    ) -> None:
+        if consecutive_failures >= int(config.ai.max_consecutive_failures):
+            raise DiscoveryAIFailureThresholdExceededError(
+                f"discovery_ai_unavailable: consecutive_failures={consecutive_failures}, "
+                f"threshold={config.ai.max_consecutive_failures}"
+            )
+        min_attempts_for_rate = max(3, int(config.ai.max_retries))
+        if total_attempts < min_attempts_for_rate:
+            return
+        if total_attempts <= 0:
+            return
+        failure_rate = (total_failures / total_attempts) * 100.0
+        if failure_rate >= float(config.ai.max_failure_rate_percent):
+            raise DiscoveryAIFailureThresholdExceededError(
+                f"discovery_ai_unavailable: failure_rate={failure_rate:.2f}%, "
+                f"threshold={config.ai.max_failure_rate_percent}%"
+            )
+
+    @staticmethod
+    def _build_ai_warning_message(*, runtime_summary: dict[str, object], max_items: int) -> str | None:
+        warning_keys = (
+            'ai_request_fail_count',
+            'ai_empty_response_count',
+            'ai_json_parse_fail_count',
+            'ai_schema_invalid_count',
+            'ai_repair_success_count',
+            'ai_skipped_item_count',
+            'seller_ai_request_fail_count',
+            'seller_ai_json_parse_fail_count',
+            'seller_ai_schema_invalid_count',
+            'seller_ai_repair_success_count',
+            'seller_ai_skipped_item_count',
+        )
+        parts: list[str] = []
+        for key in warning_keys:
+            value = runtime_summary.get(key)
+            if isinstance(value, int) and value > 0:
+                parts.append(f'{key}={value}')
+        if not parts:
+            return None
+        compact = "; ".join(parts[: max(1, int(max_items))])
+        return f'completed_with_ai_warnings: {compact}'
 
     async def _handle_runtime_boundary(
         self,

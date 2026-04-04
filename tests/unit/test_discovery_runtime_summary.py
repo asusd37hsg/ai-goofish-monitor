@@ -11,6 +11,9 @@ def test_runtime_summary_backfills_new_search_counters():
     assert summary['search_page_success_count'] == 0
     assert summary['search_risk_block_count'] == 0
     assert summary['pagination_stop_count'] == 0
+    assert summary['ai_request_fail_count'] == 0
+    assert summary['ai_schema_invalid_count'] == 0
+    assert summary['seller_ai_request_fail_count'] == 0
     assert summary['reject_reasons']['startup'] == {}
     assert summary['reject_reasons']['search'] == {}
 

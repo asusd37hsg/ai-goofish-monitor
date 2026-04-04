@@ -79,6 +79,9 @@ def test_discovery_frontend_types_include_new_scoring_and_evidence_fields():
     assert "reason_payload" in discovery_types
     assert "DiscoveryAIEvidence" in discovery_types
     assert "demand: number" in discovery_types
+    assert "ai_request_fail_count" in discovery_types
+    assert "ai_schema_invalid_count" in discovery_types
+    assert "seller_ai_schema_invalid_count" in discovery_types
 
 
 def test_discovery_frontend_files_do_not_reference_removed_item_scoring_fields():

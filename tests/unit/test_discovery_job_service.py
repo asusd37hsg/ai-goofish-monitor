@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from extensions.discovery.config import DiscoveryConfig
+from extensions.discovery.ai_errors import DiscoveryAISchemaError
 from extensions.discovery.job_service import DISCOVERY_FAILURE_GUARD, DiscoveryJobService, RUNTIME_LOST_ERROR
 from extensions.discovery.models import DiscoveryJobStatus, DiscoverySeedKeyword
 from extensions.discovery.runtime import DiscoveryJobRuntimeState, runtime_registry
@@ -117,6 +118,11 @@ class FakeAIBridge:
             summary='高需求可复制虚拟商品',
             hard_filter_reason=None,
         )
+
+
+class AlwaysInvalidAIBridge:
+    async def evaluate_item(self, *, search_item, item_detail, stage1_result):  # noqa: ARG002
+        raise DiscoveryAISchemaError('Discovery AI schema validation failed: missing summary')
 
 
 def _build_workspace(name: str) -> Path:
@@ -238,6 +244,31 @@ async def test_job_service_runtime_summary_exposes_zero_result_reject_reasons():
     assert loaded.runtime_summary["search_items_seen"] >= 1
     assert loaded.runtime_summary["score_reject_count"] >= 1
     assert loaded.runtime_summary["reject_reasons"]["score"]["missing wants"] >= 1
+    shutil.rmtree(workspace, ignore_errors=True)
+
+
+@pytest.mark.asyncio
+async def test_job_service_ai_schema_failures_are_recoverable_and_not_failed():
+    workspace = _build_workspace('job-ai-schema-recoverable')
+    db_path = workspace / 'app.sqlite3'
+    store = DiscoveryStore(str(db_path))
+    store.save_seed_keyword(DiscoverySeedKeyword(keyword='外贸邮箱软件', group_name='默认种子', enabled=True))
+    service = DiscoveryJobService(
+        store=store,
+        config_loader=lambda: DiscoveryConfig(ai={"max_retries": 1, "max_consecutive_failures": 99, "max_failure_rate_percent": 100}),
+        crawler_factory=FakeCrawler,
+        ai_bridge_factory=AlwaysInvalidAIBridge,
+    )
+    job = service.create_job(name='job-ai-schema-recoverable')
+    started = await service.start_job(job.job_id)
+    assert started.status == 'running'
+    await asyncio.sleep(0.2)
+    loaded = service.get_job(job.job_id)
+    assert loaded.status in {'completed', 'running'}
+    assert loaded.runtime_summary["ai_schema_invalid_count"] >= 1
+    assert loaded.runtime_summary["ai_skipped_item_count"] >= 1
+    if loaded.status == 'completed':
+        assert (loaded.error_message or '').startswith('completed_with_ai_warnings:')
     shutil.rmtree(workspace, ignore_errors=True)
 
 
@@ -530,6 +561,29 @@ async def test_job_service_runtime_summary_records_invalid_payload_failures():
     shutil.rmtree(workspace, ignore_errors=True)
 
 
+@pytest.mark.asyncio
+async def test_job_service_ai_failure_threshold_marks_job_failed():
+    workspace = _build_workspace('job-ai-threshold-fail')
+    db_path = workspace / 'app.sqlite3'
+    store = DiscoveryStore(str(db_path))
+    store.save_seed_keyword(DiscoverySeedKeyword(keyword='外贸邮箱软件', group_name='默认种子', enabled=True))
+    service = DiscoveryJobService(
+        store=store,
+        config_loader=lambda: DiscoveryConfig(ai={"max_retries": 1, "max_consecutive_failures": 1, "max_failure_rate_percent": 100}),
+        crawler_factory=FakeCrawler,
+        ai_bridge_factory=AlwaysInvalidAIBridge,
+    )
+
+    job = service.create_job(name='job-ai-threshold-fail')
+    started = await service.start_job(job.job_id)
+    assert started.status == 'running'
+    await asyncio.sleep(0.2)
+    loaded = service.get_job(job.job_id)
+    assert loaded.status == 'failed'
+    assert (loaded.error_message or '').startswith('discovery_ai_unavailable:')
+    shutil.rmtree(workspace, ignore_errors=True)
+
+
 class RiskBlockCrawler(FakeCrawler):
     async def iter_search_pages(self, *, keyword: str, max_pages: int):
         from src.services.goofish_runtime import DiscoveryRiskControlError
@@ -690,6 +744,48 @@ async def test_job_service_failure_guard_does_not_block_different_seed_scope_on_
         await asyncio.sleep(0.2)
         loaded2 = success_service.get_job(job2.job_id)
         assert loaded2.status in {'completed', 'running'}
+        assert 'discovery_paused_by_failure_guard' not in (loaded2.error_message or '')
+    finally:
+        DISCOVERY_FAILURE_GUARD.path = original_path
+        DISCOVERY_FAILURE_GUARD.threshold = original_threshold
+        DISCOVERY_FAILURE_GUARD.pause_seconds = original_pause
+        shutil.rmtree(workspace, ignore_errors=True)
+
+
+@pytest.mark.asyncio
+async def test_job_service_ai_failure_does_not_feed_failure_guard(tmp_path):
+    guard_path = tmp_path / 'discovery-guard-ai.json'
+    workspace = _build_workspace('job-failure-guard-ai')
+    db_path = workspace / 'app.sqlite3'
+    store = DiscoveryStore(str(db_path))
+    store.save_seed_keyword(DiscoverySeedKeyword(keyword='外贸邮箱软件', group_name='默认种子', enabled=True))
+
+    original_path = DISCOVERY_FAILURE_GUARD.path
+    original_threshold = DISCOVERY_FAILURE_GUARD.threshold
+    original_pause = DISCOVERY_FAILURE_GUARD.pause_seconds
+    DISCOVERY_FAILURE_GUARD.path = str(guard_path)
+    DISCOVERY_FAILURE_GUARD.threshold = 1
+    DISCOVERY_FAILURE_GUARD.pause_seconds = 3600
+    try:
+        service = DiscoveryJobService(
+            store=store,
+            config_loader=lambda: DiscoveryConfig(ai={"max_retries": 1, "max_consecutive_failures": 1, "max_failure_rate_percent": 100}),
+            crawler_factory=FakeCrawler,
+            ai_bridge_factory=AlwaysInvalidAIBridge,
+        )
+        job1 = service.create_job(name='job-ai-failure-1')
+        await service.start_job(job1.job_id)
+        await asyncio.sleep(0.2)
+        loaded1 = service.get_job(job1.job_id)
+        assert loaded1.status == 'failed'
+        assert (loaded1.error_message or '').startswith('discovery_ai_unavailable:')
+
+        job2 = service.create_job(name='job-ai-failure-2')
+        started2 = await service.start_job(job2.job_id)
+        assert started2.status == 'running'
+        await asyncio.sleep(0.2)
+        loaded2 = service.get_job(job2.job_id)
+        assert loaded2.status == 'failed'
         assert 'discovery_paused_by_failure_guard' not in (loaded2.error_message or '')
     finally:
         DISCOVERY_FAILURE_GUARD.path = original_path

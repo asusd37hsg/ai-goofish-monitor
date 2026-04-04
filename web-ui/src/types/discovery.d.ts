@@ -93,6 +93,14 @@ export interface DiscoveryConfig {
     proxy_retry_limit: number;
     proxy_blacklist_ttl_sec: number;
   };
+  ai: {
+    max_retries: number;
+    retry_backoff_ms: number;
+    max_consecutive_failures: number;
+    max_failure_rate_percent: number;
+    warning_error_message_max_items: number;
+    allow_summary_repair: boolean;
+  };
 }
 
 export interface DiscoveryRuntimeSummary {
@@ -109,6 +117,13 @@ export interface DiscoveryRuntimeSummary {
   stage1_reject_count?: number;
   ai_reject_count?: number;
   score_reject_count?: number;
+  ai_request_fail_count?: number;
+  ai_json_parse_fail_count?: number;
+  ai_schema_invalid_count?: number;
+  ai_repair_success_count?: number;
+  ai_skipped_item_count?: number;
+  seller_ai_request_fail_count?: number;
+  seller_ai_schema_invalid_count?: number;
   accepted_count?: number;
   reject_reasons?: Record<string, Record<string, number>>;
   [key: string]: unknown;

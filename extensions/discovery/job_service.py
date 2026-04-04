@@ -7,6 +7,7 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
+from extensions.discovery.ai_errors import DiscoveryAIError
 from extensions.discovery.ai_bridge import DiscoveryAIBridge
 from extensions.discovery.config import DiscoveryConfig, load_discovery_config
 from extensions.discovery.crawler import DiscoveryCrawler
@@ -162,7 +163,7 @@ class DiscoveryJobService:
         orchestrator = DiscoveryOrchestrator(
             store=self._store,
             crawler=crawler,
-            ai_bridge=self._ai_bridge_factory(),
+            ai_bridge=self._create_ai_bridge(config),
         )
         runtime_state = DiscoveryJobRuntimeState()
 
@@ -297,6 +298,12 @@ class DiscoveryJobService:
         except TypeError:
             return self._crawler_factory()
 
+    def _create_ai_bridge(self, config: DiscoveryConfig):
+        try:
+            return self._ai_bridge_factory(settings=config.ai)
+        except TypeError:
+            return self._ai_bridge_factory()
+
     def _guard_task_key(self, *, job: DiscoveryJob, state_path: str | None) -> str:
         normalized = str(state_path or '').strip()
         seeds = sorted(str(seed).strip() for seed in (job.seed_keywords_snapshot or []) if str(seed).strip())
@@ -305,6 +312,8 @@ class DiscoveryJobService:
         return f'discovery:{scope_hash}:{normalized or "default"}'
 
     def _record_discovery_failure(self, task_key: str, exc: Exception, *, cookie_path: str | None) -> None:
+        if isinstance(exc, DiscoveryAIError):
+            return
         reason = str(exc)
         min_failures_to_pause = None
         if isinstance(exc, FileNotFoundError):

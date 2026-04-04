@@ -4,6 +4,12 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from extensions.discovery.ai_errors import (
+    DiscoveryAIFailureThresholdExceededError,
+    DiscoveryAIJSONParseError,
+    DiscoveryAIRequestError,
+    DiscoveryAISchemaError,
+)
 from extensions.discovery.classifier import DiscoveryStage1Classifier, DiscoveryStage1Context
 from extensions.discovery.config import DiscoveryConfig
 from extensions.discovery.models import (
@@ -168,6 +174,9 @@ class DiscoverySellerMiner:
         runtime_summary: dict[str, Any],
     ) -> list[DiscoveryCandidateItem]:
         accepted: dict[str, DiscoveryCandidateItem] = {}
+        ai_total_attempts = 0
+        ai_total_failures = 0
+        ai_consecutive_failures = 0
         for source in source_candidates:
             key = source.item_id or f"seed:{source.id}"
             accepted[key] = source
@@ -212,11 +221,34 @@ class DiscoverySellerMiner:
                     ),
                 }
             )
-            ai_result = await self._ai_bridge.evaluate_item(
-                search_item=search_item,
-                item_detail=detail,
-                stage1_result=stage1_result,
-            )
+            try:
+                ai_result = await self._ai_bridge.evaluate_item(
+                    search_item=search_item,
+                    item_detail=detail,
+                    stage1_result=stage1_result,
+                )
+                ai_total_attempts += 1
+                ai_consecutive_failures = 0
+            except (DiscoveryAIRequestError, DiscoveryAIJSONParseError, DiscoveryAISchemaError) as exc:
+                ai_total_attempts += 1
+                ai_total_failures += 1
+                ai_consecutive_failures += 1
+                self._record_seller_ai_runtime_failure(runtime_summary, exc=exc)
+                increment_runtime_counter(runtime_summary, "seller_ai_skipped_item_count")
+                self._assert_ai_failure_thresholds(
+                    config=config,
+                    total_attempts=ai_total_attempts,
+                    total_failures=ai_total_failures,
+                    consecutive_failures=ai_consecutive_failures,
+                )
+                continue
+            if ai_result.meta.get("repaired"):
+                increment_runtime_counter(runtime_summary, "seller_ai_repair_success_count")
+                record_reject_reason(
+                    runtime_summary,
+                    "seller_ai_runtime",
+                    f"repaired fields: {','.join(str(v) for v in ai_result.meta.get('repair_fields', []))}",
+                )
             ai_reject_reason = None
             if ai_result.hard_filter_reason:
                 ai_reject_reason = ai_result.hard_filter_reason
@@ -277,3 +309,40 @@ class DiscoverySellerMiner:
             increment_runtime_counter(runtime_summary, "seller_accepted_count")
 
         return list(accepted.values())
+
+    @staticmethod
+    def _record_seller_ai_runtime_failure(runtime_summary: dict[str, Any], *, exc: Exception) -> None:
+        if isinstance(exc, DiscoveryAIJSONParseError):
+            increment_runtime_counter(runtime_summary, "seller_ai_json_parse_fail_count")
+        elif isinstance(exc, DiscoveryAISchemaError):
+            increment_runtime_counter(runtime_summary, "seller_ai_schema_invalid_count")
+        elif isinstance(exc, DiscoveryAIRequestError):
+            increment_runtime_counter(runtime_summary, "seller_ai_request_fail_count")
+        else:
+            increment_runtime_counter(runtime_summary, "seller_ai_request_fail_count")
+        record_reject_reason(runtime_summary, "seller_ai_runtime", str(exc))
+
+    @staticmethod
+    def _assert_ai_failure_thresholds(
+        *,
+        config: DiscoveryConfig,
+        total_attempts: int,
+        total_failures: int,
+        consecutive_failures: int,
+    ) -> None:
+        if consecutive_failures >= int(config.ai.max_consecutive_failures):
+            raise DiscoveryAIFailureThresholdExceededError(
+                f"discovery_ai_unavailable: seller_consecutive_failures={consecutive_failures}, "
+                f"threshold={config.ai.max_consecutive_failures}"
+            )
+        min_attempts_for_rate = max(3, int(config.ai.max_retries))
+        if total_attempts < min_attempts_for_rate:
+            return
+        if total_attempts <= 0:
+            return
+        failure_rate = (total_failures / total_attempts) * 100.0
+        if failure_rate >= float(config.ai.max_failure_rate_percent):
+            raise DiscoveryAIFailureThresholdExceededError(
+                f"discovery_ai_unavailable: seller_failure_rate={failure_rate:.2f}%, "
+                f"threshold={config.ai.max_failure_rate_percent}%"
+            )

@@ -191,6 +191,8 @@ def test_discovery_config_api_round_trip_supports_new_sections_and_defaults():
         assert initial_payload["bands"]["seller"]["feedback_count"][-1]["score"] == 10
         assert initial_payload["crawler"]["warmup_homepage"] is True
         assert initial_payload["rotation"]["account_enabled"] is False
+        assert initial_payload["ai"]["max_retries"] == 3
+        assert initial_payload["ai"]["max_consecutive_failures"] == 8
 
         update_response = client.put(
             "/api/ext/discovery/config",
@@ -273,6 +275,14 @@ def test_discovery_config_api_round_trip_supports_new_sections_and_defaults():
                     "pending_keyword_group_name": "待审核关键词",
                     "job_group_name_prefix": "discovery",
                 },
+                "ai": {
+                    "max_retries": 4,
+                    "retry_backoff_ms": 300,
+                    "max_consecutive_failures": 10,
+                    "max_failure_rate_percent": 40,
+                    "allow_summary_repair": True,
+                    "warning_error_message_max_items": 6,
+                },
             },
         )
         assert update_response.status_code == 200
@@ -295,6 +305,8 @@ def test_discovery_config_api_round_trip_supports_new_sections_and_defaults():
         assert fetched_payload["bands"]["seller"]["candidate_count"][1]["score"] == 40
         assert fetched_payload["crawler"]["warmup_homepage"] is True
         assert fetched_payload["rotation"]["proxy_enabled"] is False
+        assert fetched_payload["ai"]["max_retries"] == 4
+        assert fetched_payload["ai"]["max_failure_rate_percent"] == 40
     finally:
         cleanup_discovery_client(client)
 
@@ -322,6 +334,8 @@ def test_discovery_config_api_put_partial_payload_backfills_new_sections_default
         assert "feedback_count" not in payload["bands"]["item"]
         assert payload["bands"]["seller"]["feedback_count"][-1]["score"] == 10
         assert payload["crawler"]["anti_detection_enabled"] is True
+        assert payload["ai"]["max_retries"] == 3
+        assert payload["ai"]["allow_summary_repair"] is True
     finally:
         cleanup_discovery_client(client)
 

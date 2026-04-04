@@ -196,6 +196,11 @@ def test_discovery_config_includes_crawler_and_rotation_defaults():
     assert config.rotation.account_enabled is False
     assert config.rotation.proxy_enabled is False
     assert config.rotation.account_state_dir == 'state'
+    assert config.ai.max_retries == 3
+    assert config.ai.retry_backoff_ms == 800
+    assert config.ai.max_consecutive_failures == 8
+    assert config.ai.max_failure_rate_percent == 35
+    assert config.ai.allow_summary_repair is True
 
 
 def test_discovery_config_excludes_removed_hard_filters_section():

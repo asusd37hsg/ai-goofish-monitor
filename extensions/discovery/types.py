@@ -138,6 +138,7 @@ class DiscoveryAIResult(DiscoveryBaseModel):
     evidence: DiscoveryAIEvidence
     summary: str
     hard_filter_reason: str | None = None
+    meta: dict[str, Any] = Field(default_factory=dict)
 
     @property
     def is_virtual(self) -> bool:

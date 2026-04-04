@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from extensions.discovery.config import DiscoveryConfig
+from extensions.discovery.ai_errors import DiscoveryAISchemaError
 from extensions.discovery.models import DiscoveryCandidateItem, DiscoveryCandidateSource, DiscoveryJob
 from extensions.discovery.runtime import DiscoveryJobRuntimeState
 from extensions.discovery.seller_miner import DiscoverySellerMiner
@@ -106,6 +107,11 @@ class FakeAIBridge:
             summary="accepted" if accepted else "rejected",
             hard_filter_reason=None if accepted else "service",
         )
+
+
+class AlwaysInvalidSellerAIBridge:
+    async def evaluate_item(self, *, search_item, item_detail, stage1_result):  # noqa: ARG002
+        raise DiscoveryAISchemaError("Discovery AI schema validation failed: missing summary")
 
 
 def _build_workspace(name: str) -> Path:
@@ -417,3 +423,40 @@ async def test_seller_miner_skips_unaccepted_expanded_candidates_and_tracks_scan
     assert sorted(sellers[0].raw_payload["accepted_candidate_ids"]) == [1, 2, 3]
     expanded = [candidate for candidate in store.list_candidates(job_id="job-1") if candidate.source_type == "seller_expansion"]
     assert [candidate.item_id for candidate in expanded] == ["expanded-item"]
+
+
+@pytest.mark.asyncio
+async def test_seller_miner_ai_schema_failures_are_recoverable():
+    workspace = _build_workspace("seller-ai-schema-recoverable")
+    db_path = workspace / "app.sqlite3"
+    store = DiscoveryStore(str(db_path))
+    job = store.save_job(DiscoveryJob(job_id="job-1", job_name="job-1"))
+    store.save_candidate(
+        DiscoveryCandidateItem(
+            job_id="job-1",
+            group_name="job-1",
+            source_type=DiscoveryCandidateSource.SEED_SEARCH,
+            source_keyword="影视软件",
+            item_id="seed-item",
+            seller_id="seller-1",
+            seller_nickname="seller-a",
+            title="Hashcat GUI 软件",
+            price=9.9,
+            score_total=95,
+            is_virtual=True,
+        )
+    )
+
+    crawler = FakeSellerCrawler()
+    miner = DiscoverySellerMiner(store=store, crawler=crawler, ai_bridge=AlwaysInvalidSellerAIBridge())
+    updated_job = await miner.expand_job_sellers(
+        job=job,
+        config=DiscoveryConfig(ai={"max_retries": 1, "max_consecutive_failures": 99, "max_failure_rate_percent": 100}),
+        runtime_state=DiscoveryJobRuntimeState(),
+        on_job_updated=lambda next_job: _persist_job(store, next_job),
+    )
+
+    assert updated_job.runtime_summary["seller_ai_schema_invalid_count"] >= 1
+    assert updated_job.runtime_summary["seller_ai_skipped_item_count"] >= 1
+    assert store.list_sellers(job_id="job-1") == []
+    shutil.rmtree(workspace, ignore_errors=True)

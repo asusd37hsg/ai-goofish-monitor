@@ -129,6 +129,28 @@ function runtimeReasonsByGroup(job: DiscoveryJob, groupName: string): string[] {
   if (!values || typeof values !== 'object') return []
   return Object.entries(values).map(([reason, count]) => `${reason} (${count})`)
 }
+
+function aiWarnings(job: DiscoveryJob): string[] {
+  const summary: string[] = []
+  const counts = job.runtime_summary
+  if (!counts) return summary
+  const aiCounters: Array<{ label: string; key: string }> = [
+    { label: 'AI 请求失败', key: 'ai_request_fail_count' },
+    { label: 'AI JSON 解析失败', key: 'ai_json_parse_fail_count' },
+    { label: 'AI 校验失败', key: 'ai_schema_invalid_count' },
+    { label: '已修复 summary', key: 'ai_repair_success_count' },
+    { label: '跳过的候选', key: 'ai_skipped_item_count' },
+    { label: '卖家 AI 失败', key: 'seller_ai_request_fail_count' },
+    { label: '卖家 AI 校验失败', key: 'seller_ai_schema_invalid_count' },
+  ]
+  for (const counter of aiCounters) {
+    const value = counts[counter.key]
+    if (typeof value === 'number' && value > 0) {
+      summary.push(`${counter.label} ${value}`)
+    }
+  }
+  return summary
+}
 </script>
 
 <template>
@@ -187,6 +209,9 @@ function runtimeReasonsByGroup(job: DiscoveryJob, groupName: string): string[] {
                 </div>
                 <div class="text-xs text-violet-700" v-else-if="runtimeReasonsByGroup(job, 'score').length > 0">
                   第二阶段：{{ runtimeReasonsByGroup(job, 'score').join('；') }}
+                </div>
+                <div class="text-xs text-amber-700" v-if="aiWarnings(job).length > 0">
+                  {{ aiWarnings(job).join(' · ') }}
                 </div>
               </td>
               <td class="p-3"><DiscoveryJobStatusBadge :status="job.status" /></td>

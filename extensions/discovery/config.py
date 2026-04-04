@@ -272,6 +272,15 @@ class DiscoveryRotationSettings(DiscoveryBaseModel):
     proxy_blacklist_ttl_sec: int = Field(default=300, ge=0)
 
 
+class DiscoveryAISettings(DiscoveryBaseModel):
+    max_retries: int = Field(default=3, ge=1, le=10)
+    retry_backoff_ms: int = Field(default=800, ge=0, le=60000)
+    max_consecutive_failures: int = Field(default=8, ge=1)
+    max_failure_rate_percent: int = Field(default=35, ge=1, le=100)
+    allow_summary_repair: bool = True
+    warning_error_message_max_items: int = Field(default=5, ge=1, le=50)
+
+
 class DiscoveryConfig(DiscoveryBaseModel):
     enabled: bool = True
     thresholds: DiscoveryThresholds = Field(default_factory=DiscoveryThresholds)
@@ -282,6 +291,7 @@ class DiscoveryConfig(DiscoveryBaseModel):
     groups: DiscoveryGroupSettings = Field(default_factory=DiscoveryGroupSettings)
     crawler: DiscoveryCrawlerSettings = Field(default_factory=DiscoveryCrawlerSettings)
     rotation: DiscoveryRotationSettings = Field(default_factory=DiscoveryRotationSettings)
+    ai: DiscoveryAISettings = Field(default_factory=DiscoveryAISettings)
 
     @model_validator(mode="before")
     @classmethod
