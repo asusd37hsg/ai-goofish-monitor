@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
-from extensions.discovery.config import DiscoveryConfig, load_discovery_config, save_discovery_config
+from extensions.discovery.config import DiscoveryConfig, load_discovery_config, migrate_discovery_config_payload, save_discovery_config
 from extensions.discovery.keyword_extractor import DiscoveryKeywordExtractor
 from extensions.discovery.models import (
     DiscoveryBlacklistKeyword,
@@ -306,7 +306,7 @@ async def get_discovery_config():
 
 @router.put("/config", response_model=dict)
 async def update_discovery_config(payload: dict):
-    config = DiscoveryConfig(**payload)
+    config = DiscoveryConfig(**migrate_discovery_config_payload(payload))
     save_discovery_config(config)
     return config.model_dump(mode="json")
 

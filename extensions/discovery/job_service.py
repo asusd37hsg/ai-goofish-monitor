@@ -10,7 +10,7 @@ from typing import Any
 
 from extensions.discovery.ai_errors import DiscoveryAIError
 from extensions.discovery.ai_bridge import DiscoveryAIBridge
-from extensions.discovery.config import DiscoveryConfig, load_discovery_config
+from extensions.discovery.config import DiscoveryConfig, load_discovery_config, migrate_discovery_config_payload
 from extensions.discovery.crawler import DiscoveryCrawler
 from extensions.discovery.models import DiscoveryJob, DiscoveryJobStatus, DiscoverySeedKeyword, utc_now
 from extensions.discovery.orchestrator import DiscoveryOrchestrator
@@ -109,7 +109,15 @@ class DiscoveryJobService:
                 )
             )
         else:
-            config = DiscoveryConfig(**job.config_snapshot)
+            config = DiscoveryConfig(**migrate_discovery_config_payload(job.config_snapshot))
+            job = self._store.save_job(
+                job.model_copy(
+                    update={
+                        "config_snapshot": config.model_dump(mode='json'),
+                        "updated_at": utc_now(),
+                    }
+                )
+            )
         seeds = self._list_enabled_seeds(job.seed_keywords_snapshot)
         if not seeds:
             return self._fail_job_startup(job, 'Discovery job has no enabled seed keywords.')
@@ -268,7 +276,7 @@ class DiscoveryJobService:
             return config
         merged = config.model_dump(mode='json')
         _deep_merge(merged, config_overrides)
-        return DiscoveryConfig(**merged)
+        return DiscoveryConfig(**migrate_discovery_config_payload(merged))
 
     def _list_enabled_seeds(self, snapshot_keywords: list[str] | None = None) -> list[DiscoverySeedKeyword]:
         seeds = self._store.list_seed_keywords(enabled=True)

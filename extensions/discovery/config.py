@@ -51,6 +51,24 @@ PREVIOUS_ITEM_WEIGHTS = {
     "price": 7,
 }
 PREVIOUS_SELLER_WEIGHTS = DEFAULT_SELLER_WEIGHTS.copy()
+LEGACY_ITEM_VIRTUAL_LEVEL_VALUES = (23.0, 13.8, 0.0)
+LEGACY_ITEM_COPYABLE_LEVEL_VALUES = (20.0, 10.0, 0.0)
+CURRENT_ITEM_VIRTUAL_LEVEL_VALUES = (100.0, 60.0, 0.0)
+CURRENT_ITEM_COPYABLE_LEVEL_VALUES = (100.0, 50.0, 0.0)
+LEGACY_ITEM_WANTS_BAND_VALUES = (11.33, 20.4, 27.2, 34.0)
+LEGACY_ITEM_VIEWS_BAND_VALUES = (6.4, 10.67, 16.0)
+CURRENT_ITEM_WANTS_BAND_VALUES = (33.32, 60.0, 80.0, 100.0)
+CURRENT_ITEM_VIEWS_BAND_VALUES = (40.0, 66.69, 100.0)
+CURRENT_ITEM_PRICE_BAND_VALUES = (20.0, 60.0, 100.0, 70.0, 40.0)
+LEGACY_ITEM_PRICE_BAND_VALUES = (2.0, 5.0, 7.0, 3.0)
+LEGACY_SELLER_CANDIDATE_COUNT_BAND_VALUES = (10.0, 22.0, 32.0, 40.0)
+LEGACY_SELLER_AVERAGE_SCORE_BAND_VALUES = (10.0, 18.0, 25.0, 30.0)
+LEGACY_SELLER_VIRTUAL_SHARE_BAND_VALUES = (8.0, 14.0, 20.0)
+LEGACY_SELLER_FEEDBACK_BAND_VALUES = (4.0, 7.0, 10.0)
+CURRENT_SELLER_CANDIDATE_COUNT_BAND_VALUES = (25.0, 55.0, 80.0, 100.0)
+CURRENT_SELLER_AVERAGE_SCORE_BAND_VALUES = (33.33, 60.0, 83.33, 100.0)
+CURRENT_SELLER_VIRTUAL_SHARE_BAND_VALUES = (40.0, 70.0, 100.0)
+CURRENT_SELLER_FEEDBACK_BAND_VALUES = (40.0, 70.0, 100.0)
 
 
 def _score_percent(value: object, total: float) -> float:
@@ -116,11 +134,108 @@ def _matches_weights(weights: object, expected: dict[str, int]) -> bool:
     return all(int(weights.get(key, -1)) == int(value) for key, value in expected.items())
 
 
+def _score_values(payload: object) -> list[float]:
+    if isinstance(payload, dict):
+        values: list[float] = []
+        for value in payload.values():
+            try:
+                values.append(float(value))
+            except (TypeError, ValueError):
+                continue
+        return values
+    if isinstance(payload, list):
+        values = []
+        for item in payload:
+            if not isinstance(item, dict) or "score" not in item:
+                continue
+            try:
+                values.append(float(item["score"]))
+            except (TypeError, ValueError):
+                continue
+        return values
+    return []
+
+
+def _looks_like_percent_scores(payload: object, absolute_total: float) -> bool:
+    values = _score_values(payload)
+    if not values:
+        return False
+    if absolute_total >= 100:
+        return True
+    return any(value > float(absolute_total) for value in values)
+
+
+def _scores_match_known_set(payload: object, expected_values: tuple[float, ...], *, tolerance: float = 0.02) -> bool:
+    values = _score_values(payload)
+    if not values:
+        return False
+    for value in values:
+        if not any(abs(value - expected) <= tolerance for expected in expected_values):
+            return False
+    return True
+
+
+def _band_signature(payload: object) -> list[tuple[float | None, float | None, float]]:
+    if not isinstance(payload, list):
+        return []
+    signature: list[tuple[float | None, float | None, float]] = []
+    for item in payload:
+        if not isinstance(item, dict) or "score" not in item:
+            continue
+        try:
+            min_value = float(item["min"]) if item.get("min") is not None else None
+            max_value = float(item["max"]) if item.get("max") is not None else None
+            score_value = round(float(item["score"]), 2)
+        except (TypeError, ValueError):
+            continue
+        signature.append((min_value, max_value, score_value))
+    return signature
+
+
+def _default_price_band_signature() -> list[tuple[float | None, float | None, float]]:
+    return [
+        (2.01, 9.99, 20.0),
+        (10.0, 19.99, 60.0),
+        (20.0, 49.99, 100.0),
+        (50.0, 99.99, 70.0),
+        (100.0, None, 40.0),
+    ]
+
+
+def _broken_all_hundred_price_band_signature() -> list[tuple[float | None, float | None, float]]:
+    return [
+        (2.01, 9.99, 100.0),
+        (10.0, 19.99, 100.0),
+        (20.0, 49.99, 100.0),
+        (50.0, 99.99, 100.0),
+        (100.0, None, 100.0),
+    ]
+
+
+def _default_price_band_payloads() -> list[dict[str, float | None]]:
+    return [
+        {"min": 2.01, "max": 9.99, "score": 20.0},
+        {"min": 10.0, "max": 19.99, "score": 60.0},
+        {"min": 20.0, "max": 49.99, "score": 100.0},
+        {"min": 50.0, "max": 99.99, "score": 70.0},
+        {"min": 100.0, "max": None, "score": 40.0},
+    ]
+
+
+def _repair_known_percent_payload_bugs(payload: dict[str, object]) -> dict[str, object]:
+    repaired = deepcopy(payload)
+    item_bands = repaired.get("bands", {}).get("item") if isinstance(repaired.get("bands"), dict) else None
+    price_bands = item_bands.get("price") if isinstance(item_bands, dict) else None
+    if _band_signature(price_bands) == _broken_all_hundred_price_band_signature():
+        item_bands["price"] = _default_price_band_payloads()
+    return repaired
+
+
 def migrate_discovery_config_payload(payload: object) -> object:
     if not isinstance(payload, dict):
         return payload
     if payload.get("score_mode") == SCORE_TABLE_MODE_PERCENT:
-        return deepcopy(payload)
+        return _repair_known_percent_payload_bugs(payload)
 
     migrated = deepcopy(payload)
     weights = migrated.get("weights")
@@ -155,25 +270,37 @@ def migrate_discovery_config_payload(payload: object) -> object:
     item_levels = levels.get("item") if isinstance(levels, dict) else None
     if isinstance(item_levels, dict):
         item_levels.pop("seller_specialization", None)
-        _scale_percent_scores(item_levels.get("virtual"), source_item_weights["virtual"])
-        _scale_percent_scores(item_levels.get("copyable"), source_item_weights["copyable"])
+        if _scores_match_known_set(item_levels.get("virtual"), LEGACY_ITEM_VIRTUAL_LEVEL_VALUES):
+            _scale_percent_scores(item_levels.get("virtual"), source_item_weights["virtual"])
+        if _scores_match_known_set(item_levels.get("copyable"), LEGACY_ITEM_COPYABLE_LEVEL_VALUES):
+            _scale_percent_scores(item_levels.get("copyable"), source_item_weights["copyable"])
 
     bands = migrated.get("bands")
     item_bands = bands.get("item") if isinstance(bands, dict) else None
     if isinstance(item_bands, dict):
-        _scale_band_percent_scores(item_bands.get("wants"), source_item_weights["wants"])
-        _scale_band_percent_scores(item_bands.get("views"), source_item_weights["demand"])
-        _scale_band_percent_scores(item_bands.get("price"), source_item_weights["price"])
+        if _scores_match_known_set(item_bands.get("wants"), LEGACY_ITEM_WANTS_BAND_VALUES):
+            _scale_band_percent_scores(item_bands.get("wants"), source_item_weights["wants"])
+        if _scores_match_known_set(item_bands.get("views"), LEGACY_ITEM_VIEWS_BAND_VALUES):
+            _scale_band_percent_scores(item_bands.get("views"), source_item_weights["demand"])
+        if _scores_match_known_set(item_bands.get("price"), LEGACY_ITEM_PRICE_BAND_VALUES):
+            _scale_band_percent_scores(item_bands.get("price"), source_item_weights["price"])
 
     seller_bands = bands.get("seller") if isinstance(bands, dict) else None
     if isinstance(seller_bands, dict):
-        _scale_band_percent_scores(seller_bands.get("candidate_count"), source_seller_weights["candidate_count"])
-        _scale_band_percent_scores(seller_bands.get("average_score"), source_seller_weights["average_score"])
-        _scale_band_percent_scores(
+        if _scores_match_known_set(seller_bands.get("candidate_count"), LEGACY_SELLER_CANDIDATE_COUNT_BAND_VALUES):
+            _scale_band_percent_scores(seller_bands.get("candidate_count"), source_seller_weights["candidate_count"])
+        if _scores_match_known_set(seller_bands.get("average_score"), LEGACY_SELLER_AVERAGE_SCORE_BAND_VALUES):
+            _scale_band_percent_scores(seller_bands.get("average_score"), source_seller_weights["average_score"])
+        if _scores_match_known_set(
             seller_bands.get("virtual_inventory_share"),
-            source_seller_weights["virtual_inventory"],
-        )
-        _scale_band_percent_scores(seller_bands.get("feedback_count"), source_seller_weights["feedback_count"])
+            LEGACY_SELLER_VIRTUAL_SHARE_BAND_VALUES,
+        ):
+            _scale_band_percent_scores(
+                seller_bands.get("virtual_inventory_share"),
+                source_seller_weights["virtual_inventory"],
+            )
+        if _scores_match_known_set(seller_bands.get("feedback_count"), LEGACY_SELLER_FEEDBACK_BAND_VALUES):
+            _scale_band_percent_scores(seller_bands.get("feedback_count"), source_seller_weights["feedback_count"])
 
     if has_legacy_specialization or item_weights is None or _matches_weights(item_weights, PREVIOUS_ITEM_WEIGHTS):
         weights["item"] = dict(DEFAULT_ITEM_WEIGHTS)

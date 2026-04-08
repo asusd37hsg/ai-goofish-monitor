@@ -192,7 +192,7 @@ def test_discovery_config_ignores_legacy_item_feedback_bands():
 
     loaded = load_discovery_config(str(config_path))
 
-    assert loaded.bands.item.views[0].score == 56.25
+    assert loaded.bands.item.views[0].score == 9
     assert not hasattr(loaded.bands.item, "feedback_count")
     shutil.rmtree(workspace, ignore_errors=True)
 
@@ -294,6 +294,63 @@ def test_discovery_config_migration_is_idempotent_for_percent_payload():
     migrated = migrate_discovery_config_payload(payload)
 
     assert migrated == payload
+
+
+def test_discovery_config_does_not_rescale_percent_payload_when_score_mode_is_missing():
+    payload = {
+        "weights": {
+            "item": {"wants": 32, "virtual": 18, "copyable": 18, "demand": 14, "price": 18},
+            "seller": {"candidate_count": 40, "average_score": 30, "virtual_inventory": 20, "feedback_count": 10},
+        },
+        "levels": {
+            "item": {
+                "virtual": {"clear": 100.0, "probable": 60.0, "no": 0.0},
+                "copyable": {"full": 100.0, "partial": 50.0, "no": 0.0},
+            }
+        },
+        "bands": {
+            "item": {
+                "wants": [{"min": 30, "score": 33.32}],
+                "views": [{"min": 500, "score": 40.0}],
+                "price": [
+                    {"min": 2.01, "max": 9.99, "score": 20.0},
+                    {"min": 10.0, "max": 19.99, "score": 60.0},
+                    {"min": 20.0, "max": 49.99, "score": 100.0},
+                ],
+            },
+            "seller": {
+                "candidate_count": [{"min": 1, "max": 1, "score": 25.0}],
+                "average_score": [{"min": 80, "max": 84.99, "score": 33.33}],
+                "virtual_inventory_share": [{"min": 30, "max": 49.99, "score": 40.0}],
+                "feedback_count": [{"min": 2, "max": 9, "score": 40.0}],
+            },
+        },
+    }
+
+    migrated = migrate_discovery_config_payload(payload)
+
+    assert migrated["score_mode"] == "percent"
+    assert migrated["bands"]["item"]["price"][0]["score"] == 20.0
+    assert migrated["bands"]["item"]["price"][1]["score"] == 60.0
+    assert migrated["bands"]["item"]["price"][2]["score"] == 100.0
+    assert migrated["bands"]["item"]["wants"][0]["score"] == 33.32
+    assert migrated["bands"]["seller"]["candidate_count"][0]["score"] == 25.0
+    assert migrated["levels"]["item"]["virtual"]["clear"] == 100.0
+
+
+def test_discovery_config_repairs_known_broken_all_hundred_price_bands():
+    payload = DiscoveryConfig().model_dump(mode="json")
+    payload["bands"]["item"]["price"] = [
+        {"min": 2.01, "max": 9.99, "score": 100.0},
+        {"min": 10.0, "max": 19.99, "score": 100.0},
+        {"min": 20.0, "max": 49.99, "score": 100.0},
+        {"min": 50.0, "max": 99.99, "score": 100.0},
+        {"min": 100.0, "max": None, "score": 100.0},
+    ]
+
+    migrated = migrate_discovery_config_payload(payload)
+
+    assert [band["score"] for band in migrated["bands"]["item"]["price"]] == [20.0, 60.0, 100.0, 70.0, 40.0]
 
 
 def test_discovery_config_includes_crawler_and_rotation_defaults():

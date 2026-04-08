@@ -8,7 +8,7 @@ import pytest
 from extensions.discovery.config import DiscoveryConfig
 from extensions.discovery.ai_errors import DiscoveryAISchemaError
 from extensions.discovery.job_service import DISCOVERY_FAILURE_GUARD, DiscoveryJobService, RUNTIME_LOST_ERROR
-from extensions.discovery.models import DiscoveryJobStatus, DiscoverySeedKeyword
+from extensions.discovery.models import DiscoveryJob, DiscoveryJobStatus, DiscoverySeedKeyword
 from extensions.discovery.runtime import DiscoveryJobRuntimeState, runtime_registry
 from extensions.discovery.store import DiscoveryStore
 from src.services.login_state_resolver import resolve_login_state_file
@@ -332,6 +332,90 @@ async def test_resume_job_keeps_existing_snapshot_without_reloading_global_confi
     after_resume = service.get_job(job.job_id)
     assert after_resume.config_snapshot['thresholds']['candidate_item_score_min'] == 76
     await runtime_registry.unregister(job.job_id)
+    shutil.rmtree(workspace, ignore_errors=True)
+
+
+@pytest.mark.asyncio
+async def test_start_job_migrates_percent_snapshot_without_rescaling_scores():
+    workspace = _build_workspace('job-percent-snapshot-no-rescale')
+    db_path = workspace / 'app.sqlite3'
+    store = DiscoveryStore(str(db_path))
+    store.save_seed_keyword(DiscoverySeedKeyword(keyword='外贸邮箱软件', group_name='默认种子', enabled=True))
+
+    percent_snapshot = DiscoveryConfig().model_dump(mode='json')
+    percent_snapshot.pop('score_mode', None)
+
+    job = store.save_job(
+        DiscoveryJob(
+            job_id=uuid.uuid4().hex,
+            job_name='job-percent-snapshot-no-rescale',
+            group_name='job-percent-snapshot-no-rescale',
+            status=DiscoveryJobStatus.PAUSED,
+            seed_keywords_snapshot=['外贸邮箱软件'],
+            seed_count=1,
+            config_snapshot=percent_snapshot,
+        )
+    )
+
+    service = DiscoveryJobService(
+        store=store,
+        config_loader=lambda: DiscoveryConfig(),
+        crawler_factory=FakeCrawler,
+        ai_bridge_factory=FakeAIBridge,
+    )
+
+    started = await service.start_job(job.job_id)
+    assert started.status == 'running'
+    refreshed = service.get_job(job.job_id)
+    price_bands = refreshed.config_snapshot['bands']['item']['price']
+    assert price_bands[0]['score'] == 20.0
+    assert price_bands[1]['score'] == 60.0
+    assert price_bands[2]['score'] == 100.0
+    await asyncio.sleep(0.2)
+    shutil.rmtree(workspace, ignore_errors=True)
+
+
+@pytest.mark.asyncio
+async def test_start_job_repairs_known_broken_all_hundred_price_snapshot():
+    workspace = _build_workspace('job-repair-broken-price-snapshot')
+    db_path = workspace / 'app.sqlite3'
+    store = DiscoveryStore(str(db_path))
+    store.save_seed_keyword(DiscoverySeedKeyword(keyword='外贸邮箱软件', group_name='默认种子', enabled=True))
+
+    percent_snapshot = DiscoveryConfig().model_dump(mode='json')
+    percent_snapshot['bands']['item']['price'] = [
+        {"min": 2.01, "max": 9.99, "score": 100.0},
+        {"min": 10.0, "max": 19.99, "score": 100.0},
+        {"min": 20.0, "max": 49.99, "score": 100.0},
+        {"min": 50.0, "max": 99.99, "score": 100.0},
+        {"min": 100.0, "max": None, "score": 100.0},
+    ]
+
+    job = store.save_job(
+        DiscoveryJob(
+            job_id=uuid.uuid4().hex,
+            job_name='job-repair-broken-price-snapshot',
+            group_name='job-repair-broken-price-snapshot',
+            status=DiscoveryJobStatus.PAUSED,
+            seed_keywords_snapshot=['外贸邮箱软件'],
+            seed_count=1,
+            config_snapshot=percent_snapshot,
+        )
+    )
+
+    service = DiscoveryJobService(
+        store=store,
+        config_loader=lambda: DiscoveryConfig(),
+        crawler_factory=FakeCrawler,
+        ai_bridge_factory=FakeAIBridge,
+    )
+
+    started = await service.start_job(job.job_id)
+    assert started.status == 'running'
+    refreshed = service.get_job(job.job_id)
+    price_bands = refreshed.config_snapshot['bands']['item']['price']
+    assert [band['score'] for band in price_bands] == [20.0, 60.0, 100.0, 70.0, 40.0]
+    await asyncio.sleep(0.2)
     shutil.rmtree(workspace, ignore_errors=True)
 
 
