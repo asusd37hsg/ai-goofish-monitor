@@ -79,6 +79,8 @@ def test_discovery_frontend_types_include_new_scoring_and_evidence_fields():
     assert "weights" in discovery_types
     assert "levels" in discovery_types
     assert "bands" in discovery_types
+    assert "score_mode: 'percent'" in discovery_types
+    assert "export interface DiscoveryScoreBand" in discovery_types
     assert "reason_payload" in discovery_types
     assert "DiscoveryAIEvidence" in discovery_types
     assert "demand: number" in discovery_types
@@ -104,8 +106,16 @@ def test_discovery_frontend_config_panel_wires_global_config_save_and_reset():
     assert "candidate_item_score_min" in discovery_panel
     assert "seller_mining_source_score_min" in discovery_panel
     assert "candidate_seller_score_min" in discovery_panel
+    assert "config.weights.item.wants" in discovery_panel
+    assert "config.weights.seller.candidate_count" in discovery_panel
+    assert "itemWeightsTotal" in discovery_panel
+    assert "sellerWeightsTotal" in discovery_panel
+    assert "isSaveDisabled" in discovery_panel
+    assert "weightTotalAlert" in zh_extra
     assert "max_seller_items_to_scan" in discovery_panel
     assert "max_consecutive_failures" in discovery_panel
+    assert "min_attempts_for_failure_rate" in discovery_panel
+    assert "minAttemptsForFailureRate" in zh_extra
     assert "configSaved" in zh_extra
 
 

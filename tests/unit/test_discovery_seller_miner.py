@@ -94,6 +94,31 @@ class FakeSellerCrawler:
         )
 
 
+class ManyItemsSellerCrawler(FakeSellerCrawler):
+    async def fetch_seller_profile(self, *, seller_id: str) -> DiscoverySellerProfile:
+        self.fetch_calls.append(seller_id)
+        items = []
+        for index in range(12):
+            items.append(
+                DiscoverySellerItem(
+                    item_id=f"expanded-item-{index}",
+                    title=f"外贸邮箱软件 专业版 {index}",
+                    price=19.9,
+                    price_text="19.9",
+                    image_url=f"https://img.example/expand-{index}.jpg",
+                    item_url=f"https://www.goofish.com/item?id=expanded-item-{index}",
+                )
+            )
+        return DiscoverySellerProfile(
+            seller_id=seller_id,
+            seller_nickname="seller-a",
+            seller_url=f"https://www.goofish.com/personal?userId={seller_id}",
+            feedback_count=5,
+            introduction="卖家提供多种软件包",
+            items=items,
+        )
+
+
 class FakeAIBridge:
     async def evaluate_item(self, *, search_item, item_detail, stage1_result):  # noqa: ARG002
         accepted = "软件" in search_item.title
@@ -112,6 +137,26 @@ class FakeAIBridge:
 class AlwaysInvalidSellerAIBridge:
     async def evaluate_item(self, *, search_item, item_detail, stage1_result):  # noqa: ARG002
         raise DiscoveryAISchemaError("Discovery AI schema validation failed: missing summary")
+
+
+class FlakySellerAIBridge:
+    def __init__(self):
+        self.calls = 0
+
+    async def evaluate_item(self, *, search_item, item_detail, stage1_result):  # noqa: ARG002
+        self.calls += 1
+        if self.calls <= 3:
+            raise DiscoveryAISchemaError("Discovery AI schema validation failed: missing summary")
+        return DiscoveryAIResult(
+            virtual_level='clear',
+            copyable_level='full',
+            evidence={
+                'virtual': '标题包含软件',
+                'copyable': '描述可重复交付',
+            },
+            summary="accepted",
+            hard_filter_reason=None,
+        )
 
 
 def _build_workspace(name: str) -> Path:
@@ -460,3 +505,85 @@ async def test_seller_miner_ai_schema_failures_are_recoverable():
     assert updated_job.runtime_summary["seller_ai_skipped_item_count"] >= 1
     assert store.list_sellers(job_id="job-1") == []
     shutil.rmtree(workspace, ignore_errors=True)
+
+
+@pytest.mark.asyncio
+async def test_seller_miner_failure_rate_is_not_applied_before_min_attempts():
+    workspace = _build_workspace("seller-ai-rate-min-attempts")
+    db_path = workspace / "app.sqlite3"
+    store = DiscoveryStore(str(db_path))
+    job = store.save_job(DiscoveryJob(job_id="job-1", job_name="job-1"))
+    store.save_candidate(
+        DiscoveryCandidateItem(
+            job_id="job-1",
+            group_name="job-1",
+            source_type=DiscoveryCandidateSource.SEED_SEARCH,
+            source_keyword="影视软件",
+            item_id="seed-item",
+            seller_id="seller-1",
+            seller_nickname="seller-a",
+            title="Hashcat GUI 软件",
+            price=9.9,
+            score_total=95,
+            is_virtual=True,
+        )
+    )
+
+    crawler = FakeSellerCrawler()
+    miner = DiscoverySellerMiner(store=store, crawler=crawler, ai_bridge=FlakySellerAIBridge())
+    updated_job = await miner.expand_job_sellers(
+        job=job,
+        config=DiscoveryConfig(ai={"max_retries": 1, "max_consecutive_failures": 99, "min_attempts_for_failure_rate": 10, "max_failure_rate_percent": 35}),
+        runtime_state=DiscoveryJobRuntimeState(),
+        on_job_updated=lambda next_job: _persist_job(store, next_job),
+    )
+
+    assert updated_job.runtime_summary["seller_ai_schema_invalid_count"] >= 3
+    assert updated_job.status != "failed"
+    shutil.rmtree(workspace, ignore_errors=True)
+
+
+@pytest.mark.asyncio
+async def test_seller_miner_failure_rate_threshold_triggers_after_min_attempts():
+    workspace = _build_workspace("seller-ai-rate-threshold")
+    db_path = workspace / "app.sqlite3"
+    store = DiscoveryStore(str(db_path))
+    job = store.save_job(DiscoveryJob(job_id="job-1", job_name="job-1"))
+    store.save_candidate(
+        DiscoveryCandidateItem(
+            job_id="job-1",
+            group_name="job-1",
+            source_type=DiscoveryCandidateSource.SEED_SEARCH,
+            source_keyword="影视软件",
+            item_id="seed-item",
+            seller_id="seller-1",
+            seller_nickname="seller-a",
+            title="Hashcat GUI 软件",
+            price=9.9,
+            score_total=95,
+            is_virtual=True,
+        )
+    )
+
+    crawler = ManyItemsSellerCrawler()
+    miner = DiscoverySellerMiner(store=store, crawler=crawler, ai_bridge=AlwaysInvalidSellerAIBridge())
+    try:
+        await miner.expand_job_sellers(
+            job=job,
+            config=DiscoveryConfig(
+                ai={
+                    "max_retries": 1,
+                    "max_consecutive_failures": 99,
+                    "min_attempts_for_failure_rate": 10,
+                    "max_failure_rate_percent": 35,
+                }
+            ),
+            runtime_state=DiscoveryJobRuntimeState(),
+            on_job_updated=lambda next_job: _persist_job(store, next_job),
+        )
+    except Exception as exc:
+        assert "seller_failure_rate=100.00%" in str(exc)
+        shutil.rmtree(workspace, ignore_errors=True)
+        return
+
+    raise AssertionError("seller AI 在达到最小样本数后失败率超阈值应抛错")

@@ -185,13 +185,15 @@ def test_discovery_config_api_round_trip_supports_new_sections_and_defaults():
         assert initial_payload["thresholds"]["candidate_item_score_min"] == 75
         assert initial_payload["thresholds"]["candidate_seller_score_min"] == 80
         assert initial_payload["thresholds"]["seller_mining_source_score_min"] == 90
-        assert initial_payload["weights"]["item"]["wants"] == 34
-        assert initial_payload["levels"]["item"]["copyable"]["partial"] == 10
-        assert initial_payload["bands"]["seller"]["feedback_count"][-1]["score"] == 10
+        assert initial_payload["score_mode"] == "percent"
+        assert initial_payload["weights"]["item"]["wants"] == 32
+        assert initial_payload["levels"]["item"]["copyable"]["partial"] == 50
+        assert initial_payload["bands"]["seller"]["feedback_count"][-1]["score"] == 100
         assert initial_payload["crawler"]["warmup_homepage"] is True
         assert initial_payload["rotation"]["account_enabled"] is False
         assert initial_payload["ai"]["max_retries"] == 3
         assert initial_payload["ai"]["max_consecutive_failures"] == 8
+        assert initial_payload["ai"]["min_attempts_for_failure_rate"] == 10
 
         update_response = client.put(
             "/api/ext/discovery/config",
@@ -208,11 +210,11 @@ def test_discovery_config_api_round_trip_supports_new_sections_and_defaults():
                 },
                 "weights": {
                     "item": {
-                        "wants": 28,
-                        "virtual": 20,
+                        "wants": 32,
+                        "virtual": 18,
                         "copyable": 18,
-                        "demand": 16,
-                        "price": 8,
+                        "demand": 14,
+                        "price": 18,
                     },
                     "seller": {
                         "candidate_count": 38,
@@ -223,42 +225,42 @@ def test_discovery_config_api_round_trip_supports_new_sections_and_defaults():
                 },
                 "levels": {
                     "item": {
-                        "virtual": {"clear": 20, "probable": 11, "no": 0},
-                        "copyable": {"full": 18, "partial": 8, "no": 0},
+                        "virtual": {"clear": 100, "probable": 60, "no": 0},
+                        "copyable": {"full": 100, "partial": 50, "no": 0},
                     }
                 },
                 "bands": {
                     "item": {
                         "wants": [
-                            {"min": 30, "max": 59, "score": 12},
-                            {"min": 60, "score": 30},
+                            {"min": 30, "max": 59, "score": 37.5},
+                            {"min": 60, "score": 100},
                         ],
                         "views": [
-                            {"min": 1500, "max": 9999, "score": 9},
-                            {"min": 10000, "score": 15},
+                            {"min": 1500, "max": 9999, "score": 64.29},
+                            {"min": 10000, "score": 100},
                         ],
                         "price": [
-                            {"min": 2.01, "max": 9.99, "score": 4},
-                            {"min": 10, "max": 30, "score": 7},
-                            {"min": 30.01, "score": 5},
+                            {"min": 2.01, "max": 9.99, "score": 22.22},
+                            {"min": 10, "max": 30, "score": 100},
+                            {"min": 30.01, "score": 61.11},
                         ],
                     },
                     "seller": {
                         "candidate_count": [
-                            {"min": 1, "max": 1, "score": 12},
-                            {"min": 2, "score": 40},
+                            {"min": 1, "max": 1, "score": 30},
+                            {"min": 2, "score": 100},
                         ],
                         "average_score": [
-                            {"min": 80, "max": 89.99, "score": 20},
-                            {"min": 90, "score": 30},
+                            {"min": 80, "max": 89.99, "score": 62.5},
+                            {"min": 90, "score": 100},
                         ],
                         "virtual_inventory_share": [
-                            {"min": 50, "max": 69.99, "score": 12},
-                            {"min": 70, "score": 20},
+                            {"min": 50, "max": 69.99, "score": 60},
+                            {"min": 70, "score": 100},
                         ],
                         "feedback_count": [
-                            {"min": 4, "max": 19, "score": 6},
-                            {"min": 20, "score": 10},
+                            {"min": 4, "max": 19, "score": 60},
+                            {"min": 20, "score": 100},
                         ],
                     },
                 },
@@ -278,6 +280,7 @@ def test_discovery_config_api_round_trip_supports_new_sections_and_defaults():
                     "max_retries": 4,
                     "retry_backoff_ms": 300,
                     "max_consecutive_failures": 10,
+                    "min_attempts_for_failure_rate": 12,
                     "max_failure_rate_percent": 40,
                     "allow_summary_repair": True,
                     "warning_error_message_max_items": 6,
@@ -286,25 +289,28 @@ def test_discovery_config_api_round_trip_supports_new_sections_and_defaults():
         )
         assert update_response.status_code == 200
         updated_payload = update_response.json()
+        assert updated_payload["score_mode"] == "percent"
         assert updated_payload["thresholds"]["seller_mining_source_score_min"] == 93
-        assert updated_payload["weights"]["item"]["wants"] == 28
-        assert updated_payload["levels"]["item"]["copyable"]["partial"] == 8
-        assert updated_payload["bands"]["item"]["wants"][0]["score"] == 12
+        assert updated_payload["weights"]["item"]["wants"] == 32
+        assert updated_payload["levels"]["item"]["copyable"]["partial"] == 50
+        assert updated_payload["bands"]["item"]["wants"][0]["score"] == 37.5
         assert "feedback_count" not in updated_payload["bands"]["item"]
 
         fetched = client.get("/api/ext/discovery/config")
         assert fetched.status_code == 200
         fetched_payload = fetched.json()
+        assert fetched_payload["score_mode"] == "percent"
         assert fetched_payload["thresholds"]["candidate_item_score_min"] == 78
         assert fetched_payload["thresholds"]["candidate_seller_score_min"] == 82
         assert fetched_payload["thresholds"]["seller_mining_source_score_min"] == 93
         assert fetched_payload["weights"]["seller"]["average_score"] == 32
         assert "seller_specialization" not in fetched_payload["weights"]["item"]
         assert "seller_specialization" not in fetched_payload["levels"]["item"]
-        assert fetched_payload["bands"]["seller"]["candidate_count"][1]["score"] == 40
+        assert fetched_payload["bands"]["seller"]["candidate_count"][1]["score"] == 100
         assert fetched_payload["crawler"]["warmup_homepage"] is True
         assert fetched_payload["rotation"]["proxy_enabled"] is False
         assert fetched_payload["ai"]["max_retries"] == 4
+        assert fetched_payload["ai"]["min_attempts_for_failure_rate"] == 12
         assert fetched_payload["ai"]["max_failure_rate_percent"] == 40
     finally:
         cleanup_discovery_client(client)
@@ -328,12 +334,14 @@ def test_discovery_config_api_put_partial_payload_backfills_new_sections_default
         assert payload["thresholds"]["candidate_item_score_min"] == 76
         assert payload["thresholds"]["candidate_seller_score_min"] == 81
         assert payload["thresholds"]["seller_mining_source_score_min"] == 90
-        assert payload["weights"]["item"]["wants"] == 34
-        assert payload["levels"]["item"]["virtual"]["clear"] == 23
+        assert payload["score_mode"] == "percent"
+        assert payload["weights"]["item"]["wants"] == 32
+        assert payload["levels"]["item"]["virtual"]["clear"] == 100
         assert "feedback_count" not in payload["bands"]["item"]
-        assert payload["bands"]["seller"]["feedback_count"][-1]["score"] == 10
+        assert payload["bands"]["seller"]["feedback_count"][-1]["score"] == 100
         assert payload["crawler"]["anti_detection_enabled"] is True
         assert payload["ai"]["max_retries"] == 3
+        assert payload["ai"]["min_attempts_for_failure_rate"] == 10
         assert payload["ai"]["allow_summary_repair"] is True
     finally:
         cleanup_discovery_client(client)

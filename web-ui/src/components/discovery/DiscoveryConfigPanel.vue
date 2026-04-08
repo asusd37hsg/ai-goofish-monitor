@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import type { DiscoveryConfig } from '@/types/discovery.d.ts'
 
-defineProps<{
+const { config, isLoading, isSaving } = defineProps<{
   config: DiscoveryConfig | null;
   isLoading: boolean;
   isSaving: boolean;
@@ -17,6 +18,23 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const itemWeightsTotal = computed(() => {
+  if (!config?.weights?.item) return 0
+  const { wants, virtual, copyable, demand, price } = config.weights.item
+  return wants + virtual + copyable + demand + price
+})
+
+const sellerWeightsTotal = computed(() => {
+  if (!config?.weights?.seller) return 0
+  const { candidate_count, average_score, virtual_inventory, feedback_count } = config.weights.seller
+  return candidate_count + average_score + virtual_inventory + feedback_count
+})
+
+const showItemWeightError = computed(() => itemWeightsTotal.value !== 100)
+const showSellerWeightError = computed(() => sellerWeightsTotal.value !== 100)
+const isSaveDisabled = computed(() => {
+  return isLoading || isSaving || !config || showItemWeightError.value || showSellerWeightError.value
+})
 </script>
 
 <template>
@@ -32,7 +50,7 @@ const { t } = useI18n()
         <Button variant="outline" :disabled="isLoading || isSaving || !config" @click="emit('reset')">
           {{ t('discovery.config.reset') }}
         </Button>
-        <Button :disabled="isLoading || isSaving || !config" @click="emit('save')">
+        <Button :disabled="isSaveDisabled" @click="emit('save')">
           {{ isSaving ? t('common.saving') : t('common.save') }}
         </Button>
       </div>
@@ -78,6 +96,65 @@ const { t } = useI18n()
         </div>
       </div>
 
+      <div class="grid gap-4">
+        <div class="space-y-1">
+          <h3 class="text-sm font-semibold text-slate-800">{{ t('discovery.config.weightsTitle') }}</h3>
+          <p class="text-xs text-slate-500">{{ t('discovery.config.weightsHint') }}<span class="font-semibold">100</span></p>
+        </div>
+
+        <div class="grid gap-2 md:grid-cols-2 xl:grid-cols-5">
+          <div class="grid gap-2">
+            <Label>{{ t('discovery.config.wantsWeight') }}</Label>
+            <Input v-model.number="config.weights.item.wants" type="number" min="0" max="100" />
+          </div>
+          <div class="grid gap-2">
+            <Label>{{ t('discovery.config.virtualWeight') }}</Label>
+            <Input v-model.number="config.weights.item.virtual" type="number" min="0" max="100" />
+          </div>
+          <div class="grid gap-2">
+            <Label>{{ t('discovery.config.copyableWeight') }}</Label>
+            <Input v-model.number="config.weights.item.copyable" type="number" min="0" max="100" />
+          </div>
+          <div class="grid gap-2">
+            <Label>{{ t('discovery.config.demandWeight') }}</Label>
+            <Input v-model.number="config.weights.item.demand" type="number" min="0" max="100" />
+          </div>
+          <div class="grid gap-2">
+            <Label>{{ t('discovery.config.priceWeight') }}</Label>
+            <Input v-model.number="config.weights.item.price" type="number" min="0" max="100" />
+          </div>
+        </div>
+
+        <div class="text-xs text-slate-500 flex items-center gap-2">
+          <span>{{ t('discovery.config.weightTotal') }} {{ itemWeightsTotal }}</span>
+          <span v-if="showItemWeightError" class="text-rose-600">{{ t('discovery.config.weightTotalAlert') }}</span>
+        </div>
+
+        <div class="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
+          <div class="grid gap-2">
+            <Label>{{ t('discovery.config.candidateCountWeight') }}</Label>
+            <Input v-model.number="config.weights.seller.candidate_count" type="number" min="0" max="100" />
+          </div>
+          <div class="grid gap-2">
+            <Label>{{ t('discovery.config.averageScoreWeight') }}</Label>
+            <Input v-model.number="config.weights.seller.average_score" type="number" min="0" max="100" />
+          </div>
+          <div class="grid gap-2">
+            <Label>{{ t('discovery.config.virtualInventoryWeight') }}</Label>
+            <Input v-model.number="config.weights.seller.virtual_inventory" type="number" min="0" max="100" />
+          </div>
+          <div class="grid gap-2">
+            <Label>{{ t('discovery.config.feedbackWeight') }}</Label>
+            <Input v-model.number="config.weights.seller.feedback_count" type="number" min="0" max="100" />
+          </div>
+        </div>
+
+        <div class="text-xs text-slate-500 flex items-center gap-2">
+          <span>{{ t('discovery.config.weightTotal') }} {{ sellerWeightsTotal }}</span>
+          <span v-if="showSellerWeightError" class="text-rose-600">{{ t('discovery.config.weightTotalAlert') }}</span>
+        </div>
+      </div>
+
       <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <div class="space-y-1 md:col-span-2 xl:col-span-3">
           <h3 class="text-sm font-semibold text-slate-800">{{ t('discovery.config.limits') }}</h3>
@@ -110,6 +187,10 @@ const { t } = useI18n()
           <div class="grid gap-2">
             <Label>{{ t('discovery.config.maxFailureRatePercent') }}</Label>
             <Input v-model.number="config.ai.max_failure_rate_percent" type="number" min="1" max="100" />
+          </div>
+          <div class="grid gap-2">
+            <Label>{{ t('discovery.config.minAttemptsForFailureRate') }}</Label>
+            <Input v-model.number="config.ai.min_attempts_for_failure_rate" type="number" min="1" />
           </div>
           <div class="grid gap-2">
             <Label>{{ t('discovery.config.warningErrorMessageMaxItems') }}</Label>

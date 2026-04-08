@@ -1,1 +1,237 @@
-[]
+{
+  "discovery": {
+    "enabled": true,
+    "thresholds": {
+      "candidate_item_score_min": 75,
+      "candidate_seller_score_min": 80,
+      "seller_mining_source_score_min": 90,
+      "min_price": 2.0,
+      "min_wants": 30,
+      "min_views": 500,
+      "min_seller_feedback_count": 2
+    },
+    "weights": {
+      "item": {
+        "wants": 34,
+        "virtual": 23,
+        "copyable": 20,
+        "demand": 16,
+        "price": 7
+      },
+      "seller": {
+        "candidate_count": 40,
+        "average_score": 30,
+        "virtual_inventory": 20,
+        "feedback_count": 10
+      }
+    },
+    "levels": {
+      "item": {
+        "virtual": {
+          "clear": 23.0,
+          "probable": 13.8,
+          "no": 0.0
+        },
+        "copyable": {
+          "full": 20.0,
+          "partial": 10.0,
+          "no": 0.0
+        }
+      }
+    },
+    "bands": {
+      "item": {
+        "wants": [
+          {
+            "min": 30.0,
+            "max": 49.0,
+            "score": 11.33
+          },
+          {
+            "min": 50.0,
+            "max": 99.0,
+            "score": 20.4
+          },
+          {
+            "min": 100.0,
+            "max": 199.0,
+            "score": 27.2
+          },
+          {
+            "min": 200.0,
+            "max": null,
+            "score": 34.0
+          }
+        ],
+        "views": [
+          {
+            "min": 500.0,
+            "max": 999.0,
+            "score": 6.4
+          },
+          {
+            "min": 1000.0,
+            "max": 4999.0,
+            "score": 10.67
+          },
+          {
+            "min": 5000.0,
+            "max": null,
+            "score": 16.0
+          }
+        ],
+        "price": [
+          {
+            "min": 2.01,
+            "max": 9.99,
+            "score": 20.0
+          },
+          {
+            "min": 10.0,
+            "max": 19.99,
+            "score": 60.0
+          },
+          {
+            "min": 20.0,
+            "max": 49.99,
+            "score": 100.0
+          },
+          {
+            "min": 50.0,
+            "max": 99.99,
+            "score": 70.0
+          },
+          {
+            "min": 100.0,
+            "max": null,
+            "score": 40.0
+          }
+        ]
+      },
+      "seller": {
+        "candidate_count": [
+          {
+            "min": 1.0,
+            "max": 1.0,
+            "score": 10.0
+          },
+          {
+            "min": 2.0,
+            "max": 2.0,
+            "score": 22.0
+          },
+          {
+            "min": 3.0,
+            "max": 3.0,
+            "score": 32.0
+          },
+          {
+            "min": 4.0,
+            "max": null,
+            "score": 40.0
+          }
+        ],
+        "average_score": [
+          {
+            "min": 80.0,
+            "max": 84.99,
+            "score": 10.0
+          },
+          {
+            "min": 85.0,
+            "max": 89.99,
+            "score": 18.0
+          },
+          {
+            "min": 90.0,
+            "max": 94.99,
+            "score": 25.0
+          },
+          {
+            "min": 95.0,
+            "max": null,
+            "score": 30.0
+          }
+        ],
+        "virtual_inventory_share": [
+          {
+            "min": 30.0,
+            "max": 49.99,
+            "score": 8.0
+          },
+          {
+            "min": 50.0,
+            "max": 69.99,
+            "score": 14.0
+          },
+          {
+            "min": 70.0,
+            "max": null,
+            "score": 20.0
+          }
+        ],
+        "feedback_count": [
+          {
+            "min": 2.0,
+            "max": 9.0,
+            "score": 4.0
+          },
+          {
+            "min": 10.0,
+            "max": 49.0,
+            "score": 7.0
+          },
+          {
+            "min": 50.0,
+            "max": null,
+            "score": 10.0
+          }
+        ]
+      }
+    },
+    "limits": {
+      "pages_per_seed": 1,
+      "max_candidates_per_seed": 100,
+      "max_seller_items_to_scan": 100,
+      "extracted_keywords_per_item": 3
+    },
+    "groups": {
+      "seed_keyword_group_name": "默认种子",
+      "blacklist_keyword_group_name": "默认排除词",
+      "pending_keyword_group_name": "待审核关键词",
+      "job_group_name_prefix": "discovery"
+    },
+    "crawler": {
+      "warmup_homepage": true,
+      "anti_detection_enabled": true,
+      "risk_guard_enabled": true,
+      "use_payload_has_next_page": true,
+      "search_entry_delay_min": 1.0,
+      "search_entry_delay_max": 2.0,
+      "page_turn_delay_min": 2.0,
+      "page_turn_delay_max": 5.0,
+      "detail_entry_delay_min": 2.0,
+      "detail_entry_delay_max": 4.0
+    },
+    "rotation": {
+      "account_enabled": false,
+      "account_mode": "per_task",
+      "account_state_dir": "state",
+      "account_retry_limit": 2,
+      "account_blacklist_ttl_sec": 300,
+      "proxy_enabled": false,
+      "proxy_mode": "per_task",
+      "proxy_pool": "",
+      "proxy_retry_limit": 2,
+      "proxy_blacklist_ttl_sec": 300
+    },
+    "ai": {
+      "max_retries": 3,
+      "retry_backoff_ms": 800,
+      "max_consecutive_failures": 8,
+      "max_failure_rate_percent": 35,
+      "allow_summary_repair": true,
+      "warning_error_message_max_items": 5
+    }
+  }
+}

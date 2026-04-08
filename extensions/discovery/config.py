@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from math import floor
+from typing import Literal
 
 from pydantic import Field, model_validator
 
@@ -14,6 +15,7 @@ from src.infrastructure.config.discovery_config_store import (
     save_discovery_config_payload,
 )
 
+SCORE_TABLE_MODE_PERCENT = "percent"
 LEGACY_ITEM_WEIGHT_KEYS = ("wants", "virtual", "copyable", "demand")
 LEGACY_ITEM_WEIGHT_REDISTRIBUTION = {
     "wants": 4,
@@ -29,16 +31,32 @@ LEGACY_ITEM_DEFAULT_WEIGHTS = {
     "price": 7,
 }
 DEFAULT_ITEM_WEIGHTS = {
+    "wants": 32,
+    "virtual": 18,
+    "copyable": 18,
+    "demand": 14,
+    "price": 18,
+}
+DEFAULT_SELLER_WEIGHTS = {
+    "candidate_count": 40,
+    "average_score": 30,
+    "virtual_inventory": 20,
+    "feedback_count": 10,
+}
+PREVIOUS_ITEM_WEIGHTS = {
     "wants": 34,
     "virtual": 23,
     "copyable": 20,
     "demand": 16,
     "price": 7,
 }
+PREVIOUS_SELLER_WEIGHTS = DEFAULT_SELLER_WEIGHTS.copy()
 
 
-def _scale_score(value: object, factor: float) -> float:
-    return round(float(value) * factor, 2)
+def _score_percent(value: object, total: float) -> float:
+    if total <= 0:
+        return 0.0
+    return round(min(100.0, max(0.0, float(value) / float(total) * 100.0)), 2)
 
 
 def _distribute_legacy_weight(total: int) -> dict[str, int]:
@@ -58,22 +76,112 @@ def _distribute_legacy_weight(total: int) -> dict[str, int]:
     return allocated
 
 
-def _scale_level_mapping(levels: object, keys: tuple[str, ...], factor: float) -> None:
-    if not isinstance(levels, dict):
+def _scale_percent_scores(scores: object, total: float) -> None:
+    if not isinstance(scores, dict):
         return
-    for key in keys:
-        if key not in levels:
-            continue
-        levels[key] = _scale_score(levels[key], factor)
+    for key, value in list(scores.items()):
+        scores[key] = _score_percent(value, total)
 
 
-def _scale_band_scores(bands: object, factor: float) -> None:
+def _scale_band_percent_scores(bands: object, total: float) -> None:
     if not isinstance(bands, list):
         return
     for band in bands:
         if not isinstance(band, dict) or "score" not in band:
             continue
-        band["score"] = _scale_score(band["score"], factor)
+        band["score"] = _score_percent(band["score"], total)
+
+
+def _effective_item_weights(item_weights: object) -> dict[str, int]:
+    if not isinstance(item_weights, dict):
+        return dict(PREVIOUS_ITEM_WEIGHTS)
+    return {
+        key: int(item_weights.get(key, PREVIOUS_ITEM_WEIGHTS[key]))
+        for key in PREVIOUS_ITEM_WEIGHTS
+    }
+
+
+def _effective_seller_weights(seller_weights: object) -> dict[str, int]:
+    if not isinstance(seller_weights, dict):
+        return dict(PREVIOUS_SELLER_WEIGHTS)
+    return {
+        key: int(seller_weights.get(key, PREVIOUS_SELLER_WEIGHTS[key]))
+        for key in PREVIOUS_SELLER_WEIGHTS
+    }
+
+
+def _matches_weights(weights: object, expected: dict[str, int]) -> bool:
+    if not isinstance(weights, dict):
+        return False
+    return all(int(weights.get(key, -1)) == int(value) for key, value in expected.items())
+
+
+def migrate_discovery_config_payload(payload: object) -> object:
+    if not isinstance(payload, dict):
+        return payload
+    if payload.get("score_mode") == SCORE_TABLE_MODE_PERCENT:
+        return deepcopy(payload)
+
+    migrated = deepcopy(payload)
+    weights = migrated.get("weights")
+    if not isinstance(weights, dict):
+        weights = {}
+        migrated["weights"] = weights
+
+    item_weights = weights.get("item")
+    seller_weights = weights.get("seller")
+    has_legacy_specialization = isinstance(item_weights, dict) and "seller_specialization" in item_weights
+    if has_legacy_specialization:
+        legacy_seller_weight = int(item_weights.pop("seller_specialization") or 0)
+        redistributed = _distribute_legacy_weight(legacy_seller_weight)
+        old_weights = {
+            key: int(item_weights.get(key, LEGACY_ITEM_DEFAULT_WEIGHTS[key]))
+            for key in DEFAULT_ITEM_WEIGHTS
+        }
+        item_weights.update(
+            {
+                **old_weights,
+                **{
+                    key: old_weights[key] + redistributed.get(key, 0)
+                    for key in LEGACY_ITEM_WEIGHT_KEYS
+                },
+            }
+        )
+
+    source_item_weights = _effective_item_weights(item_weights)
+    source_seller_weights = _effective_seller_weights(seller_weights)
+
+    levels = migrated.get("levels")
+    item_levels = levels.get("item") if isinstance(levels, dict) else None
+    if isinstance(item_levels, dict):
+        item_levels.pop("seller_specialization", None)
+        _scale_percent_scores(item_levels.get("virtual"), source_item_weights["virtual"])
+        _scale_percent_scores(item_levels.get("copyable"), source_item_weights["copyable"])
+
+    bands = migrated.get("bands")
+    item_bands = bands.get("item") if isinstance(bands, dict) else None
+    if isinstance(item_bands, dict):
+        _scale_band_percent_scores(item_bands.get("wants"), source_item_weights["wants"])
+        _scale_band_percent_scores(item_bands.get("views"), source_item_weights["demand"])
+        _scale_band_percent_scores(item_bands.get("price"), source_item_weights["price"])
+
+    seller_bands = bands.get("seller") if isinstance(bands, dict) else None
+    if isinstance(seller_bands, dict):
+        _scale_band_percent_scores(seller_bands.get("candidate_count"), source_seller_weights["candidate_count"])
+        _scale_band_percent_scores(seller_bands.get("average_score"), source_seller_weights["average_score"])
+        _scale_band_percent_scores(
+            seller_bands.get("virtual_inventory_share"),
+            source_seller_weights["virtual_inventory"],
+        )
+        _scale_band_percent_scores(seller_bands.get("feedback_count"), source_seller_weights["feedback_count"])
+
+    if has_legacy_specialization or item_weights is None or _matches_weights(item_weights, PREVIOUS_ITEM_WEIGHTS):
+        weights["item"] = dict(DEFAULT_ITEM_WEIGHTS)
+    if seller_weights is None:
+        weights["seller"] = dict(DEFAULT_SELLER_WEIGHTS)
+
+    migrated["score_mode"] = SCORE_TABLE_MODE_PERCENT
+    return migrated
 
 
 class DiscoveryThresholds(DiscoveryBaseModel):
@@ -87,11 +195,19 @@ class DiscoveryThresholds(DiscoveryBaseModel):
 
 
 class DiscoveryItemScoreWeights(DiscoveryBaseModel):
-    wants: int = Field(default=34, ge=0, le=100)
-    virtual: int = Field(default=23, ge=0, le=100)
-    copyable: int = Field(default=20, ge=0, le=100)
-    demand: int = Field(default=16, ge=0, le=100)
-    price: int = Field(default=7, ge=0, le=100)
+    wants: int = Field(default=32, ge=0, le=100)
+    virtual: int = Field(default=18, ge=0, le=100)
+    copyable: int = Field(default=18, ge=0, le=100)
+    demand: int = Field(default=14, ge=0, le=100)
+    price: int = Field(default=18, ge=0, le=100)
+
+    @model_validator(mode="after")
+    def validate_total(self):
+        if {"wants", "virtual", "copyable", "demand", "price"} <= self.model_fields_set:
+            total = sum(int(getattr(self, key)) for key in DEFAULT_ITEM_WEIGHTS)
+            if total != 100:
+                raise ValueError(f"item weights must sum to 100, got {total}")
+        return self
 
 
 class DiscoverySellerScoreWeights(DiscoveryBaseModel):
@@ -99,6 +215,19 @@ class DiscoverySellerScoreWeights(DiscoveryBaseModel):
     average_score: int = Field(default=30, ge=0, le=100)
     virtual_inventory: int = Field(default=20, ge=0, le=100)
     feedback_count: int = Field(default=10, ge=0, le=100)
+
+    @model_validator(mode="after")
+    def validate_total(self):
+        if {"candidate_count", "average_score", "virtual_inventory", "feedback_count"} <= self.model_fields_set:
+            total = (
+                int(self.candidate_count)
+                + int(self.average_score)
+                + int(self.virtual_inventory)
+                + int(self.feedback_count)
+            )
+            if total != 100:
+                raise ValueError(f"seller weights must sum to 100, got {total}")
+        return self
 
 
 class DiscoveryScoreWeights(DiscoveryBaseModel):
@@ -121,14 +250,14 @@ class DiscoveryScoreBand(DiscoveryBaseModel):
 
 
 class DiscoveryVirtualLevelScores(DiscoveryBaseModel):
-    clear: float = Field(default=23.0, ge=0, le=100)
-    probable: float = Field(default=13.8, ge=0, le=100)
+    clear: float = Field(default=100.0, ge=0, le=100)
+    probable: float = Field(default=60.0, ge=0, le=100)
     no: float = Field(default=0.0, ge=0, le=100)
 
 
 class DiscoveryCopyableLevelScores(DiscoveryBaseModel):
-    full: float = Field(default=20.0, ge=0, le=100)
-    partial: float = Field(default=10.0, ge=0, le=100)
+    full: float = Field(default=100.0, ge=0, le=100)
+    partial: float = Field(default=50.0, ge=0, le=100)
     no: float = Field(default=0.0, ge=0, le=100)
 
 
@@ -143,62 +272,62 @@ class DiscoveryScoreLevels(DiscoveryBaseModel):
 
 def _default_item_wants_bands() -> list[DiscoveryScoreBand]:
     return [
-        DiscoveryScoreBand(min=30, max=49, score=11.33),
-        DiscoveryScoreBand(min=50, max=99, score=20.4),
-        DiscoveryScoreBand(min=100, max=199, score=27.2),
-        DiscoveryScoreBand(min=200, score=34.0),
+        DiscoveryScoreBand(min=30, max=49, score=33.32),
+        DiscoveryScoreBand(min=50, max=99, score=60.0),
+        DiscoveryScoreBand(min=100, max=199, score=80.0),
+        DiscoveryScoreBand(min=200, score=100.0),
     ]
 
 
 def _default_item_views_bands() -> list[DiscoveryScoreBand]:
     return [
-        DiscoveryScoreBand(min=500, max=999, score=6.4),
-        DiscoveryScoreBand(min=1000, max=4999, score=10.67),
-        DiscoveryScoreBand(min=5000, score=16.0),
+        DiscoveryScoreBand(min=500, max=999, score=40.0),
+        DiscoveryScoreBand(min=1000, max=4999, score=66.69),
+        DiscoveryScoreBand(min=5000, score=100.0),
     ]
 
 
 def _default_item_price_bands() -> list[DiscoveryScoreBand]:
     return [
-        DiscoveryScoreBand(min=2.01, max=4.99, score=2),
-        DiscoveryScoreBand(min=5, max=9.99, score=5),
-        DiscoveryScoreBand(min=10, max=30, score=7),
-        DiscoveryScoreBand(min=30.01, max=50, score=5),
-        DiscoveryScoreBand(min=50.01, score=3),
+        DiscoveryScoreBand(min=2.01, max=9.99, score=20.0),
+        DiscoveryScoreBand(min=10, max=19.99, score=60.0),
+        DiscoveryScoreBand(min=20, max=49.99, score=100.0),
+        DiscoveryScoreBand(min=50, max=99.99, score=70.0),
+        DiscoveryScoreBand(min=100, score=40.0),
     ]
 
 
 def _default_seller_candidate_count_bands() -> list[DiscoveryScoreBand]:
     return [
-        DiscoveryScoreBand(min=1, max=1, score=10),
-        DiscoveryScoreBand(min=2, max=2, score=22),
-        DiscoveryScoreBand(min=3, max=3, score=32),
-        DiscoveryScoreBand(min=4, score=40),
+        DiscoveryScoreBand(min=1, max=1, score=25.0),
+        DiscoveryScoreBand(min=2, max=2, score=55.0),
+        DiscoveryScoreBand(min=3, max=3, score=80.0),
+        DiscoveryScoreBand(min=4, score=100.0),
     ]
 
 
 def _default_seller_average_score_bands() -> list[DiscoveryScoreBand]:
     return [
-        DiscoveryScoreBand(min=80, max=84.99, score=10),
-        DiscoveryScoreBand(min=85, max=89.99, score=18),
-        DiscoveryScoreBand(min=90, max=94.99, score=25),
-        DiscoveryScoreBand(min=95, score=30),
+        DiscoveryScoreBand(min=80, max=84.99, score=33.33),
+        DiscoveryScoreBand(min=85, max=89.99, score=60.0),
+        DiscoveryScoreBand(min=90, max=94.99, score=83.33),
+        DiscoveryScoreBand(min=95, score=100.0),
     ]
 
 
 def _default_seller_virtual_inventory_share_bands() -> list[DiscoveryScoreBand]:
     return [
-        DiscoveryScoreBand(min=30, max=49.99, score=8),
-        DiscoveryScoreBand(min=50, max=69.99, score=14),
-        DiscoveryScoreBand(min=70, score=20),
+        DiscoveryScoreBand(min=30, max=49.99, score=40.0),
+        DiscoveryScoreBand(min=50, max=69.99, score=70.0),
+        DiscoveryScoreBand(min=70, score=100.0),
     ]
 
 
 def _default_seller_feedback_bands() -> list[DiscoveryScoreBand]:
     return [
-        DiscoveryScoreBand(min=2, max=9, score=4),
-        DiscoveryScoreBand(min=10, max=49, score=7),
-        DiscoveryScoreBand(min=50, score=10),
+        DiscoveryScoreBand(min=2, max=9, score=40.0),
+        DiscoveryScoreBand(min=10, max=49, score=70.0),
+        DiscoveryScoreBand(min=50, score=100.0),
     ]
 
 
@@ -276,6 +405,7 @@ class DiscoveryAISettings(DiscoveryBaseModel):
     max_retries: int = Field(default=3, ge=1, le=10)
     retry_backoff_ms: int = Field(default=800, ge=0, le=60000)
     max_consecutive_failures: int = Field(default=8, ge=1)
+    min_attempts_for_failure_rate: int = Field(default=10, ge=1)
     max_failure_rate_percent: int = Field(default=35, ge=1, le=100)
     allow_summary_repair: bool = True
     warning_error_message_max_items: int = Field(default=5, ge=1, le=50)
@@ -283,6 +413,7 @@ class DiscoveryAISettings(DiscoveryBaseModel):
 
 class DiscoveryConfig(DiscoveryBaseModel):
     enabled: bool = True
+    score_mode: Literal["percent"] = Field(default=SCORE_TABLE_MODE_PERCENT)
     thresholds: DiscoveryThresholds = Field(default_factory=DiscoveryThresholds)
     weights: DiscoveryScoreWeights = Field(default_factory=DiscoveryScoreWeights)
     levels: DiscoveryScoreLevels = Field(default_factory=DiscoveryScoreLevels)
@@ -293,59 +424,12 @@ class DiscoveryConfig(DiscoveryBaseModel):
     rotation: DiscoveryRotationSettings = Field(default_factory=DiscoveryRotationSettings)
     ai: DiscoveryAISettings = Field(default_factory=DiscoveryAISettings)
 
-    @model_validator(mode="before")
-    @classmethod
-    def migrate_legacy_item_scoring(cls, value):
-        if not isinstance(value, dict):
-            return value
-
-        payload = deepcopy(value)
-        weights = payload.get("weights")
-        item_weights = weights.get("item") if isinstance(weights, dict) else None
-        if not isinstance(item_weights, dict) or "seller_specialization" not in item_weights:
-            return payload
-
-        legacy_seller_weight = int(item_weights.pop("seller_specialization") or 0)
-        redistributed = _distribute_legacy_weight(legacy_seller_weight)
-        old_weights = {
-            key: int(item_weights.get(key, LEGACY_ITEM_DEFAULT_WEIGHTS[key]))
-            for key in DEFAULT_ITEM_WEIGHTS
-        }
-        new_weights = {
-            **old_weights,
-            **{
-                key: old_weights[key] + redistributed.get(key, 0)
-                for key in LEGACY_ITEM_WEIGHT_KEYS
-            },
-        }
-        item_weights.update(new_weights)
-
-        factors = {
-            key: (float(new_weights[key]) / float(old_weights[key])) if old_weights[key] else 1.0
-            for key in LEGACY_ITEM_WEIGHT_KEYS
-        }
-
-        levels = payload.get("levels")
-        item_levels = levels.get("item") if isinstance(levels, dict) else None
-        if isinstance(item_levels, dict):
-            item_levels.pop("seller_specialization", None)
-            _scale_level_mapping(item_levels.get("virtual"), ("clear", "probable"), factors["virtual"])
-            _scale_level_mapping(item_levels.get("copyable"), ("full", "partial"), factors["copyable"])
-
-        bands = payload.get("bands")
-        item_bands = bands.get("item") if isinstance(bands, dict) else None
-        if isinstance(item_bands, dict):
-            _scale_band_scores(item_bands.get("wants"), factors["wants"])
-            _scale_band_scores(item_bands.get("views"), factors["demand"])
-
-        return payload
-
 
 def load_discovery_config(config_file: str = "config.json") -> DiscoveryConfig:
     payload = load_discovery_config_payload(config_file)
     if payload is None:
         return DiscoveryConfig()
-    return DiscoveryConfig(**payload)
+    return DiscoveryConfig(**migrate_discovery_config_payload(payload))
 
 
 def save_discovery_config(

@@ -1,8 +1,14 @@
 export type DiscoveryJobStatus = 'queued' | 'running' | 'paused' | 'completed' | 'failed';
 export type DiscoveryRecordStatus = 'pending' | 'approved' | 'rejected' | 'deleted' | 'imported';
+export interface DiscoveryScoreBand {
+  min?: number | null;
+  max?: number | null;
+  score: number;
+}
 
 export interface DiscoveryConfig {
   enabled: boolean;
+  score_mode: 'percent';
   thresholds: {
     candidate_item_score_min: number;
     candidate_seller_score_min: number;
@@ -43,15 +49,15 @@ export interface DiscoveryConfig {
   };
   bands: {
     item: {
-      wants: Array<{ min?: number | null; max?: number | null; score: number }>;
-      views: Array<{ min?: number | null; max?: number | null; score: number }>;
-      price: Array<{ min?: number | null; max?: number | null; score: number }>;
+      wants: DiscoveryScoreBand[];
+      views: DiscoveryScoreBand[];
+      price: DiscoveryScoreBand[];
     };
     seller: {
-      candidate_count: Array<{ min?: number | null; max?: number | null; score: number }>;
-      average_score: Array<{ min?: number | null; max?: number | null; score: number }>;
-      virtual_inventory_share: Array<{ min?: number | null; max?: number | null; score: number }>;
-      feedback_count: Array<{ min?: number | null; max?: number | null; score: number }>;
+      candidate_count: DiscoveryScoreBand[];
+      average_score: DiscoveryScoreBand[];
+      virtual_inventory_share: DiscoveryScoreBand[];
+      feedback_count: DiscoveryScoreBand[];
     };
   };
   limits: {
@@ -94,6 +100,7 @@ export interface DiscoveryConfig {
     max_retries: number;
     retry_backoff_ms: number;
     max_consecutive_failures: number;
+    min_attempts_for_failure_rate: number;
     max_failure_rate_percent: number;
     warning_error_message_max_items: number;
     allow_summary_repair: boolean;

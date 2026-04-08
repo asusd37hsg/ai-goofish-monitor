@@ -13,6 +13,12 @@ from extensions.discovery.types import (
 )
 
 
+def _percent_to_weighted_score(percent: float, weight: float) -> float:
+    if weight <= 0:
+        return 0.0
+    return round(float(weight) * float(percent) / 100.0, 2)
+
+
 def _match_band_score(value: float | int | None, bands) -> float:
     if value is None:
         return 0.0
@@ -172,17 +178,32 @@ class DiscoveryScorer:
                 price_pass=True,
             )
 
-        wants_score = _cap_score(_match_band_score(wants_count, config.bands.item.wants), config.weights.item.wants)
+        wants_score = _cap_score(
+            _percent_to_weighted_score(_match_band_score(wants_count, config.bands.item.wants), config.weights.item.wants),
+            config.weights.item.wants,
+        )
         virtual_score = _cap_score(
-            _resolve_level_score(str(ai_result.virtual_level), config.levels.item.virtual),
+            _percent_to_weighted_score(
+                _resolve_level_score(str(ai_result.virtual_level), config.levels.item.virtual),
+                config.weights.item.virtual,
+            ),
             config.weights.item.virtual,
         )
         copyable_score = _cap_score(
-            _resolve_level_score(str(ai_result.copyable_level), config.levels.item.copyable),
+            _percent_to_weighted_score(
+                _resolve_level_score(str(ai_result.copyable_level), config.levels.item.copyable),
+                config.weights.item.copyable,
+            ),
             config.weights.item.copyable,
         )
-        views_score = _cap_score(_match_band_score(view_count, config.bands.item.views), config.weights.item.demand)
-        price_score = _cap_score(_match_band_score(price_value, config.bands.item.price), config.weights.item.price)
+        views_score = _cap_score(
+            _percent_to_weighted_score(_match_band_score(view_count, config.bands.item.views), config.weights.item.demand),
+            config.weights.item.demand,
+        )
+        price_score = _cap_score(
+            _percent_to_weighted_score(_match_band_score(price_value, config.bands.item.price), config.weights.item.price),
+            config.weights.item.price,
+        )
 
         breakdown: dict[str, float] = {
             'wants': wants_score,

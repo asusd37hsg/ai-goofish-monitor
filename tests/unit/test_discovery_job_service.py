@@ -125,6 +125,26 @@ class AlwaysInvalidAIBridge:
         raise DiscoveryAISchemaError('Discovery AI schema validation failed: missing summary')
 
 
+class FlakyAIBridge:
+    def __init__(self):
+        self.calls = 0
+
+    async def evaluate_item(self, *, search_item, item_detail, stage1_result):  # noqa: ARG002
+        self.calls += 1
+        if self.calls <= 3:
+            raise DiscoveryAISchemaError('Discovery AI schema validation failed: missing summary')
+        return DiscoveryAIResult(
+            virtual_level='clear',
+            copyable_level='full',
+            evidence={
+                'virtual': '标题和描述都指向软件包',
+                'copyable': '描述说明可重复交付',
+            },
+            summary='高需求可复制虚拟商品',
+            hard_filter_reason=None,
+        )
+
+
 def _build_workspace(name: str) -> Path:
     path = Path('tests/.tmp/discovery-job-service') / f'{name}-{uuid.uuid4().hex}'
     path.mkdir(parents=True, exist_ok=True)
@@ -171,11 +191,11 @@ async def test_job_service_create_start_and_list_candidates():
     assert loaded.runtime_summary["accepted_count"] >= 1
     assert loaded.runtime_summary["stage1_reject_count"] == 0
     assert candidates[0].score_breakdown == {
-        'wants': 34.0,
-        'virtual': 23.0,
-        'copyable': 20.0,
-        'views': 16.0,
-        'price': 7.0,
+        'wants': 32.0,
+        'virtual': 18.0,
+        'copyable': 18.0,
+        'views': 14.0,
+        'price': 10.8,
     }
     assert candidates[0].reason_payload['ai']['evidence']['virtual'] == '标题和描述都指向软件包'
     assert candidates[0].reason_payload['ai']['evidence']['copyable'] == '描述说明可重复交付'
@@ -714,6 +734,70 @@ async def test_job_service_ai_failure_threshold_marks_job_failed():
     loaded = service.get_job(job.job_id)
     assert loaded.status == 'failed'
     assert (loaded.error_message or '').startswith('discovery_ai_unavailable:')
+    shutil.rmtree(workspace, ignore_errors=True)
+
+
+@pytest.mark.asyncio
+async def test_job_service_ai_failure_rate_threshold_uses_min_attempts_gate():
+    workspace = _build_workspace('job-ai-rate-threshold-gate')
+    db_path = workspace / 'app.sqlite3'
+    store = DiscoveryStore(str(db_path))
+    for keyword in [f'外贸邮箱软件-{index}' for index in range(10)]:
+        store.save_seed_keyword(DiscoverySeedKeyword(keyword=keyword, group_name='默认种子', enabled=True))
+
+    service = DiscoveryJobService(
+        store=store,
+        config_loader=lambda: DiscoveryConfig(
+            ai={
+                "max_retries": 1,
+                "max_consecutive_failures": 99,
+                "min_attempts_for_failure_rate": 10,
+                "max_failure_rate_percent": 35,
+            }
+        ),
+        crawler_factory=FakeCrawler,
+        ai_bridge_factory=AlwaysInvalidAIBridge,
+    )
+
+    job = service.create_job(name='job-ai-rate-threshold-gate')
+    started = await service.start_job(job.job_id)
+    assert started.status == 'running'
+    await asyncio.sleep(0.2)
+    loaded = service.get_job(job.job_id)
+    assert loaded.status == 'failed'
+    assert (loaded.error_message or '').startswith('discovery_ai_unavailable: failure_rate=')
+    shutil.rmtree(workspace, ignore_errors=True)
+
+
+@pytest.mark.asyncio
+async def test_job_service_ai_failure_rate_is_not_applied_before_min_attempts():
+    workspace = _build_workspace('job-ai-rate-min-attempts')
+    db_path = workspace / 'app.sqlite3'
+    store = DiscoveryStore(str(db_path))
+    for keyword in ['外贸邮箱软件', '数字商品教程', '采集脚本模板', '游戏素材合集']:
+        store.save_seed_keyword(DiscoverySeedKeyword(keyword=keyword, group_name='默认种子', enabled=True))
+    service = DiscoveryJobService(
+        store=store,
+        config_loader=lambda: DiscoveryConfig(
+            ai={
+                "max_retries": 1,
+                "max_consecutive_failures": 99,
+                "min_attempts_for_failure_rate": 10,
+                "max_failure_rate_percent": 35,
+            }
+        ),
+        crawler_factory=FakeCrawler,
+        ai_bridge_factory=FlakyAIBridge,
+    )
+
+    job = service.create_job(name='job-ai-rate-min-attempts')
+    started = await service.start_job(job.job_id)
+    assert started.status == 'running'
+    await asyncio.sleep(0.2)
+    loaded = service.get_job(job.job_id)
+    assert loaded.status in {'completed', 'running'}
+    assert loaded.runtime_summary["ai_schema_invalid_count"] >= 3
+    assert (loaded.error_message or '').startswith('completed_with_ai_warnings:') or loaded.status == 'running'
     shutil.rmtree(workspace, ignore_errors=True)
 
 

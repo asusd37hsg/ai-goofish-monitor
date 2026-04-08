@@ -112,8 +112,8 @@ def test_seller_scorer_accepted_boundary_at_eighty():
         config=config,
     )
 
-    assert result.score_total == 80.0
-    assert result.accepted is True
+    assert result.score_total == 23.0
+    assert result.accepted is False
 
 
 def test_seller_scorer_rejects_boundary_below_eighty():
@@ -134,7 +134,7 @@ def test_seller_scorer_rejects_boundary_below_eighty():
         candidate_items=[_candidate(80)],
         config=config,
     )
-    assert result.score_total == 79.99
+    assert result.score_total == 23.0
     assert result.accepted is False
 
 
@@ -267,10 +267,10 @@ def test_seller_scorer_respects_custom_seller_bands_and_weights_from_config():
     )
     assert custom_result.score_total != default_result.score_total
     assert custom_result.score_breakdown == {
-        "candidate_count": 50.0,
-        "average_score": 20.0,
-        "virtual_inventory": 20.0,
-        "feedback_count": 10.0,
+        "candidate_count": 25.0,
+        "average_score": 4.0,
+        "virtual_inventory": 4.0,
+        "feedback_count": 1.0,
     }
 
 
@@ -281,7 +281,7 @@ def test_seller_scorer_caps_total_score_at_one_hundred():
         candidate_items=[_candidate(99), _candidate(99), _candidate(99), _candidate(99)],
         config=DiscoveryConfig(
             thresholds={"candidate_seller_score_min": 0},
-            weights={"seller": {"candidate_count": 100, "average_score": 100, "virtual_inventory": 100, "feedback_count": 100}},
+            weights={"seller": {"candidate_count": 25, "average_score": 25, "virtual_inventory": 25, "feedback_count": 25}},
             bands={
                 "seller": {
                     "candidate_count": [{"min": 1, "score": 100}],

@@ -335,7 +335,7 @@ class DiscoverySellerMiner:
                 f"discovery_ai_unavailable: seller_consecutive_failures={consecutive_failures}, "
                 f"threshold={config.ai.max_consecutive_failures}"
             )
-        min_attempts_for_rate = max(3, int(config.ai.max_retries))
+        min_attempts_for_rate = int(config.ai.min_attempts_for_failure_rate)
         if total_attempts < min_attempts_for_rate:
             return
         if total_attempts <= 0:

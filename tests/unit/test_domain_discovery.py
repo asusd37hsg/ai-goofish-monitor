@@ -106,7 +106,8 @@ def test_discovery_config_defaults_and_override():
     assert config.thresholds.candidate_item_score_min == 75
     assert config.thresholds.candidate_seller_score_min == 80
     assert config.thresholds.seller_mining_source_score_min == 90
-    assert config.weights.item.virtual == 23
+    assert config.score_mode == "percent"
+    assert config.weights.item.virtual == 18
     assert config.weights.seller.candidate_count == 40
     assert len(config.bands.item.wants) == 4
     assert config.limits.pages_per_seed == 1

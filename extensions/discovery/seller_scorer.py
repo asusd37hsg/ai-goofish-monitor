@@ -10,6 +10,12 @@ def _round_score(value: float) -> float:
     return round(max(0.0, min(100.0, float(value))), 2)
 
 
+def _percent_to_weighted_score(percent: float, weight: float) -> float:
+    if weight <= 0:
+        return 0.0
+    return round(float(weight) * float(percent) / 100.0, 2)
+
+
 def _match_band_score(value: float | int | None, bands: list[DiscoveryScoreBand]) -> float:
     if value is None:
         return 0.0
@@ -57,19 +63,31 @@ class DiscoverySellerScorer:
 
         breakdown = {
             "candidate_count": _cap_score(
-                _match_band_score(candidate_count, config.bands.seller.candidate_count),
+                _percent_to_weighted_score(
+                    _match_band_score(candidate_count, config.bands.seller.candidate_count),
+                    config.weights.seller.candidate_count,
+                ),
                 config.weights.seller.candidate_count,
             ),
             "average_score": _cap_score(
-                _match_band_score(average_score, config.bands.seller.average_score),
+                _percent_to_weighted_score(
+                    _match_band_score(average_score, config.bands.seller.average_score),
+                    config.weights.seller.average_score,
+                ),
                 config.weights.seller.average_score,
             ),
             "virtual_inventory": _cap_score(
-                _match_band_score(virtual_share, config.bands.seller.virtual_inventory_share),
+                _percent_to_weighted_score(
+                    _match_band_score(virtual_share, config.bands.seller.virtual_inventory_share),
+                    config.weights.seller.virtual_inventory,
+                ),
                 config.weights.seller.virtual_inventory,
             ),
             "feedback_count": _cap_score(
-                _match_band_score(feedback_count, config.bands.seller.feedback_count),
+                _percent_to_weighted_score(
+                    _match_band_score(feedback_count, config.bands.seller.feedback_count),
+                    config.weights.seller.feedback_count,
+                ),
                 config.weights.seller.feedback_count,
             ),
         }
